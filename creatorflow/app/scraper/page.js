@@ -1,11 +1,15 @@
 'use client';
 import { useEffect, useState, useCallback } from 'react';
+import { makeBookmarklet } from '@/lib/bookmarklet';
 
 const STATUS = { pending: 'En attente', running: 'En cours', done: 'Terminée', error: 'Erreur', cancelled: 'Annulée' };
 
 export default function Scraper() {
   const [data, setData] = useState({ jobs: [], online: false });
   const [err, setErr] = useState('');
+  const [bm, setBm] = useState('');
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { fetch('/api/collect-info').then(r => r.json()).then(r => r.token && setBm(makeBookmarklet(location.origin, r.token))); }, []);
   const [f, setF] = useState({ platform: 'tiktok', query: '', min_followers: 5000, max_followers: 200000, max_results: 50 });
   const load = useCallback(async () => {
     const r = await (await fetch('/api/jobs')).json();
@@ -25,6 +29,17 @@ export default function Scraper() {
       <h1>Collecte</h1>
       <p className="muted">Lance une recherche de créateurs. Elle s’exécute sur ton PC via le worker (voir le dossier <code>worker</code>) et remplit ta liste automatiquement.</p>
       {err && <div className="msg err">{err}</div>}
+      <div className="card">
+        <h2>Collecte automatique (recommandée)</h2>
+        <p className="muted">Un favori Chrome qui fait tout sur la page d’un hashtag TikTok : il défile, lit les abonnés et la langue, filtre, puis <b>envoie directement les créateurs dans CreatorFlow</b>. Aucun copier-coller.</p>
+        <ol className="muted" style={{ lineHeight: 1.8 }}>
+          <li>Clique sur <b>Copier le favori</b>.</li>
+          <li>Dans Chrome : <code>Ctrl + Maj + O</code> → ⋮ → <b>Ajouter un favori</b> → nom « Collecte », colle dans le champ <b>URL</b> (si besoin, retape <code>javascript:</code> au début).</li>
+          <li>Va sur <code>tiktok.com/tag/skincare</code> (connecté à TikTok), clique sur le favori « Collecte », valide.</li>
+        </ol>
+        <button className="btn" disabled={!bm} onClick={() => { navigator.clipboard.writeText(bm); setCopied(true); setTimeout(() => setCopied(false), 2500); }}>{copied ? 'Copié ✔' : 'Copier le favori'}</button>
+      </div>
+
       <div className="msg">
         <span className={data.online ? 'okc' : 'err'}>{data.online ? '● Worker connecté' : '● Worker hors ligne'}</span>
         {!data.online && <span className="muted"> — lance <code>npm start</code> dans le dossier <code>worker</code> sur ton PC. Les tâches attendront.</span>}

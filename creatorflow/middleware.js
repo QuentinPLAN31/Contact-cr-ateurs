@@ -7,7 +7,7 @@ async function sha(s) {
 
 export async function middleware(req) {
   const { pathname } = req.nextUrl;
-  if (pathname.startsWith('/login') || pathname.startsWith('/api/login')) return NextResponse.next();
+  if (pathname.startsWith('/login') || pathname.startsWith('/api/login') || pathname === '/api/collect') return NextResponse.next();
   const pw = process.env.APP_PASSWORD;
   const tok = req.cookies.get('cf_auth')?.value;
   if (pw && tok === (await sha(pw + ':cf'))) return NextResponse.next();

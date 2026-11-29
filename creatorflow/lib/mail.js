@@ -5,9 +5,22 @@ export function render(tpl, vars) {
   return (tpl || '').replace(/{{\s*(\w+)\s*}}/g, (_, k) => vars[k] ?? '');
 }
 
+// Lien du produit avec un suivi propre à chaque créateur (UTM), lisible dans ton outil d'analytics.
+export function trackedLink(c, url) {
+  if (!url) return '';
+  try {
+    const handle = ((c.url || '').split('/').filter(Boolean).pop() || c.name || String(c.id || '')).replace(/^@/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').slice(0, 40);
+    const u = new URL(/^https?:\/\//.test(url) ? url : 'https://' + url);
+    u.searchParams.set('utm_source', 'creatorflow');
+    u.searchParams.set('utm_medium', c.platform || 'creator');
+    u.searchParams.set('utm_campaign', handle);
+    return u.toString();
+  } catch { return url; }
+}
+
 export function varsFor(c, s) {
   const first = (c.name || '').trim().split(/\s+/)[0] || '';
-  return { prenom: first, chaine: c.name || '', plateforme: c.platform || '', produit: s.product_name || '', lien: s.product_url || '', expediteur: s.sender_name || '' };
+  return { prenom: first, chaine: c.name || '', plateforme: c.platform || '', produit: s.product_name || '', lien: trackedLink(c, s.product_url), expediteur: s.sender_name || '' };
 }
 
 export async function sentToday() {
