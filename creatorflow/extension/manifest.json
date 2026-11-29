@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "CreatorFlow",
+  "version": "1.0.0",
+  "description": "Collecte des créateurs TikTok pour ton dashboard CreatorFlow. Tout se pilote depuis le dashboard.",
+  "permissions": ["storage", "tabs"],
+  "host_permissions": ["https://www.tiktok.com/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["https://*.vercel.app/*", "http://localhost:3000/*"], "js": ["bridge.js"], "run_at": "document_start" },
+    { "matches": ["https://www.tiktok.com/*"], "js": ["tiktok.js"], "run_at": "document_idle" }
+  ],
+  "action": { "default_title": "CreatorFlow", "default_popup": "popup.html" }
+}

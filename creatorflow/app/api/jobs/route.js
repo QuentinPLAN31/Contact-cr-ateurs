@@ -4,20 +4,18 @@ export const dynamic = 'force-dynamic';
 
 async function _GET() {
   const jobs = await must(sb().from('scrape_jobs').select('*').order('id', { ascending: false }).limit(20));
-  const hb = await must(sb().from('settings').select('value').eq('key', 'worker_heartbeat'));
-  const last = hb[0] ? parseInt(hb[0].value, 10) : 0;
-  return Response.json({ jobs, online: Date.now() - last < 40000, lastSeen: last });
+  return Response.json({ jobs });
 }
 async function _POST(req) {
   const b = await req.json();
   if (!['tiktok', 'instagram'].includes(b.platform)) return Response.json({ error: 'Plateforme non supportée' }, { status: 400 });
   if (!String(b.query || '').trim()) return Response.json({ error: 'Ajoute au moins un mot-clé ou hashtag' }, { status: 400 });
-  await must(sb().from('scrape_jobs').insert({
+  const rows = await must(sb().from('scrape_jobs').insert({
     platform: b.platform, query: String(b.query).trim(),
     min_followers: parseInt(b.min_followers, 10) || 0, max_followers: parseInt(b.max_followers, 10) || 0,
-    max_results: Math.min(parseInt(b.max_results, 10) || 50, 300),
-  }));
-  return Response.json({ ok: true });
+    max_results: Math.min(parseInt(b.max_results, 10) || 50, 300), status: 'pending', message: 'En attente de l’extension…',
+  }).select());
+  return Response.json({ ok: true, id: rows[0].id });
 }
 async function _PATCH(req) {
   const { id, status } = await req.json();

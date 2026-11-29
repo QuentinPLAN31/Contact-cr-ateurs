@@ -74,6 +74,7 @@ export default function Creators() {
 
       <div className="card">
         <h2>Découvrir des créateurs</h2>
+        <p className="muted" style={{ marginTop: 0 }}>Pour <b>TikTok</b>, va dans l’onglet <a href="/scraper" style={{ color: 'inherit', fontWeight: 700 }}>Collecte</a> : la recherche se lance depuis là avec l’extension. Ici : YouTube.</p>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>{DISCOVER.map(p => <button key={p} className={'btn sm' + (dp === p ? '' : ' ghost')} onClick={() => { setDp(p); setRes([]); }}>{LABELS[p]}</button>)}</div>
         <div className="row">
           <div><label>Mot-clé ou hashtag (ex : notion, productivité)</label><input value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && search()} /></div>

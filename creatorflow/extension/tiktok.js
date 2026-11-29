@@ -1,0 +1,85 @@
+// Tourne dans la page TikTok : fait défiler, lit les profils, filtre, envoie au dashboard.
+(() => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const send = msg => new Promise(res => { try { chrome.runtime.sendMessage(msg, r => res(r || {})); } catch (_) { res({}); } });
+  const videoHandles = () => {
+    const s = new Set();
+    document.querySelectorAll('a[href*="/video/"]').forEach(a => { const m = (a.getAttribute('href') || '').match(/\/@([\w.]+)\/video\//); if (m) s.add(m[1]); });
+    return s;
+  };
+
+  async function profile(h) {
+    const t = await (await fetch('/@' + h, { credentials: 'include' })).text();
+    const m = t.match(/id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/);
+    const info = JSON.parse(m[1])['__DEFAULT_SCOPE__']['webapp.user-detail'].userInfo;
+    const u = info.user, s = info.stats || info.statsV2 || {};
+    return {
+      nickname: u.nickname || h, bio: u.signature || '', link: (u.bioLink && u.bioLink.link) || '',
+      followers: Number(s.followerCount || 0), lang: (u.language || '').toLowerCase().slice(0, 2),
+    };
+  }
+
+  async function run(task) {
+    const tot = { ...task.totals };
+    const seen = new Set(task.seen);
+    const say = (message, extra = {}) => send({ type: 'post', body: { list: [], job: { id: task.job.id, status: 'running', found: tot.found, added: tot.added, message, ...extra } } });
+    const label = `#${task.tag} (${task.tagIndex + 1}/${task.tagCount})`;
+
+    await say(`${label} : chargement…`);
+    await sleep(4500);
+
+    // 1. Repérer les créateurs en faisant défiler
+    let handles = videoHandles();
+    if (handles.size === 0) {
+      await say(`${label} : aucune vidéo visible. Connecte-toi à TikTok dans la fenêtre ouverte, la collecte reprendra toute seule.`);
+      const end = Date.now() + 10 * 60 * 1000;
+      while (Date.now() < end && handles.size === 0) { await sleep(5000); handles = videoHandles(); }
+      if (handles.size === 0) return send({ type: 'tagDone', totals: tot, seen: [...seen], error: 'TikTok n’affiche aucune vidéo (connexion requise ?). Relance après t’être connecté à TikTok.' });
+    }
+    for (let i = 0; i < 15 && handles.size < Math.max(30, task.remaining * 3); i++) {
+      window.scrollTo(0, document.body.scrollHeight);
+      await say(`${label} : défilement… ${handles.size} créateurs repérés`);
+      await sleep(1800);
+      handles = videoHandles();
+    }
+
+    // 2. Analyser chaque profil
+    let fails = 0, pauses = 0;
+    for (const h of handles) {
+      if (tot.kept >= task.maxAll) break;
+      if (seen.has(h)) continue;
+      seen.add(h);
+      let p;
+      try { p = await profile(h); fails = 0; } catch (_) {
+        fails++;
+        if (fails >= 6) {
+          pauses++;
+          if (pauses > 3) return send({ type: 'tagDone', totals: tot, seen: [...seen], error: 'TikTok bloque la lecture des profils (vérification demandée ?). Ouvre la fenêtre TikTok, résous la vérification puis relance.' });
+          await say(`${label} : TikTok ralentit. Si une vérification apparaît dans la fenêtre, résous-la. Pause de 30 s…`);
+          await sleep(30000); fails = 0;
+        }
+        continue;
+      }
+      tot.found++;
+      const okF = p.followers >= task.minF && (!task.maxF || p.followers <= task.maxF);
+      const okL = !task.langs.length || !p.lang || task.langs.includes(p.lang);
+      if (okF && okL) {
+        tot.kept++;
+        const email = (p.bio.match(/[\w.+-]+@[\w-]+\.[\w.-]+/) || [''])[0];
+        const r = await send({ type: 'post', body: { list: [{ name: p.nickname, platform: 'tiktok', url: 'https://www.tiktok.com/@' + h, niche: task.tag, audience: p.followers, website: p.link, email, notes: p.bio.slice(0, 300) }], job: { id: task.job.id, status: 'running', found: tot.found, added: tot.added, message: `${label} : ${tot.kept} retenus` } } });
+        if (r && r.added) tot.added += r.added;
+        if (r && r.cancelled) return send({ type: 'tagDone', totals: tot, seen: [...seen], cancelled: true });
+        if (tot.kept >= task.maxAll) break;
+      }
+      await say(`${label} : analyse ${tot.found} · retenus ${tot.kept}`);
+      await sleep(1500 + Math.random() * 1800);
+    }
+    return send({ type: 'tagDone', totals: tot, seen: [...seen] });
+  }
+
+  (async () => {
+    const task = await send({ type: 'hello' });
+    if (!task || !task.job) return;
+    await run(task);
+  })();
+})();

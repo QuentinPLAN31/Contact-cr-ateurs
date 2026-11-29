@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { LABELS } from '@/lib/platforms';
 
 const BASE = [
   ['sender_name', 'Ton nom (expéditeur)'],
@@ -9,10 +8,9 @@ const BASE = [
   ['daily_cap', 'Plafond d’emails par jour'],
   ['footer', 'Mention de désinscription (bas des emails)'],
 ];
-const APIFY = ['tiktok', 'instagram', 'linkedin', 'x'];
 const ENV_HELP = {
   SUPABASE_URL: 'URL du projet Supabase', SUPABASE_SERVICE_KEY: 'clé service_role Supabase', APP_PASSWORD: 'mot de passe d’accès à l’app',
-  GMAIL_USER: 'adresse Gmail d’envoi', GMAIL_APP_PASSWORD: 'mot de passe d’application Gmail', YOUTUBE_API_KEY: 'clé YouTube Data API v3', APIFY_TOKEN: 'token Apify (TikTok, Instagram, LinkedIn, X)',
+  GMAIL_USER: 'adresse Gmail d’envoi', GMAIL_APP_PASSWORD: 'mot de passe d’application Gmail', YOUTUBE_API_KEY: 'clé YouTube Data API v3',
 };
 
 export default function Settings() {
@@ -36,17 +34,6 @@ export default function Settings() {
         <div className="card">
           <h2>Général</h2>
           <div className="grid2">{BASE.map(([k, l]) => <div key={k}><label>{l}</label><input value={s[k] || ''} onChange={e => set(k, e.target.value)} /></div>)}</div>
-        </div>
-        <div className="card">
-          <h2>Connecteurs Apify</h2>
-          <p className="muted" style={{ marginTop: 0 }}>Nom de l’acteur Apify (ex : utilisateur/acteur) et son JSON d’entrée. {'{{q}}'} est remplacé par ton mot-clé.</p>
-          {APIFY.map(p => (
-            <div key={p} className="row" style={{ marginBottom: 10 }}>
-              <div style={{ flex: '0 0 90px' }}><b>{LABELS[p]}</b></div>
-              <div><label>Acteur</label><input value={s[`apify_${p}_actor`] || ''} onChange={e => set(`apify_${p}_actor`, e.target.value)} /></div>
-              <div><label>Entrée JSON</label><input value={s[`apify_${p}_input`] || ''} onChange={e => set(`apify_${p}_input`, e.target.value)} /></div>
-            </div>
-          ))}
         </div>
         <button className="btn">Enregistrer</button>
       </form>

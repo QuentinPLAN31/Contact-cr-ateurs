@@ -2,7 +2,7 @@ import { safe } from '@/lib/api';
 import { sb, must, getSettings } from '@/lib/db';
 export const dynamic = 'force-dynamic';
 
-const ENV = ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'APP_PASSWORD', 'GMAIL_USER', 'GMAIL_APP_PASSWORD', 'YOUTUBE_API_KEY', 'APIFY_TOKEN'];
+const ENV = ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'APP_PASSWORD', 'GMAIL_USER', 'GMAIL_APP_PASSWORD', 'YOUTUBE_API_KEY'];
 
 async function _GET() {
   let settings = {}, dbError = null;
