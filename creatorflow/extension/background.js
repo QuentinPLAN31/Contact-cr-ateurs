@@ -5,7 +5,7 @@ const setState = st => S.set({ st });
 const clearState = () => S.remove('st');
 
 async function post(origin, token, body) {
-  const url = origin + '/api/collect';
+  const url = origin + '/api/ext';
   const keep = (ok, status, error) => chrome.storage.local.set({ lastPost: { t: Date.now(), ok, status, error, url } }).catch(() => {});
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token, ...body }) });
