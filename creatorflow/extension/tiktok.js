@@ -77,6 +77,14 @@
     // 1. Repérer les créateurs en faisant défiler
     let handles = videoHandles();
     if (handles.size === 0) {
+      await sleep(6000); handles = videoHandles(); // laisse TikTok finir de charger
+    }
+    if (handles.size === 0 && /introuvable|couldn.?t find this hashtag|hashtag not found/i.test(document.body.innerText || '')) {
+      await say(`${label} : hashtag introuvable sur TikTok, on passe au suivant.`);
+      await sleep(1500);
+      return send({ type: 'tagDone', totals: tot, seen: [...seen] });
+    }
+    if (handles.size === 0) {
       await say(`${label} : aucune vidéo visible. Connecte-toi à TikTok dans la fenêtre ouverte, la collecte reprendra toute seule.`);
       const end = Date.now() + 10 * 60 * 1000;
       while (Date.now() < end && handles.size === 0) { await sleep(5000); handles = videoHandles(); }
