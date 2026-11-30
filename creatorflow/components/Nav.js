@@ -18,7 +18,7 @@ export default function Nav() {
   if (path === '/login') return null;
   return (
     <header className="top">
-      <Link href="/" className="logo">Creator<span>Flow</span></Link>
+      <Link href="/" className="logo"><svg className="mark" viewBox="0 0 64 64" width="26" height="26" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--accent)" /><path d="M43.5 24A14 14 0 1 0 43.5 40" fill="none" stroke="var(--accent-ink)" strokeWidth="7" strokeLinecap="round" /><circle cx="47.5" cy="32" r="4.5" fill="var(--accent-ink)" /></svg>Creator<span>Flow</span></Link>
       <nav>{LINKS.map(([h, l]) => <Link key={h} href={h} className={path === h ? 'on' : ''}>{l}</Link>)}</nav>
       <div className="themes">
         {Object.entries(THEMES).map(([t, c]) => <button key={t} className={'dot' + (theme === t ? ' on' : '')} style={{ background: c }} onClick={() => pick(t)} aria-label={t} />)}

@@ -3,12 +3,48 @@
   "name": "CreatorFlow",
   "version": "1.0.0",
   "description": "Collecte des créateurs TikTok pour ton dashboard CreatorFlow. Tout se pilote depuis le dashboard.",
-  "permissions": ["storage", "tabs"],
-  "host_permissions": ["https://www.tiktok.com/*"],
-  "background": { "service_worker": "background.js" },
-  "content_scripts": [
-    { "matches": ["https://*.vercel.app/*", "http://localhost:3000/*"], "js": ["bridge.js"], "run_at": "document_start" },
-    { "matches": ["https://www.tiktok.com/*"], "js": ["tiktok.js"], "run_at": "document_idle" }
+  "permissions": [
+    "storage",
+    "tabs"
   ],
-  "action": { "default_title": "CreatorFlow", "default_popup": "popup.html" }
+  "host_permissions": [
+    "https://www.tiktok.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.vercel.app/*",
+        "http://localhost:3000/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.tiktok.com/*"
+      ],
+      "js": [
+        "tiktok.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "CreatorFlow",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png"
+    }
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  }
 }

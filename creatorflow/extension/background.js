@@ -35,7 +35,8 @@ async function handle(m, sender) {
     const old = await getState();
     if (old && old.winId != null) chrome.windows.remove(old.winId).catch(() => {});
     let st = { payload: m.payload, idx: 0, totals: { found: 0, added: 0, kept: 0 }, seen: [], tabId: null, winId: null };
-    await jobUpdate(st, { status: 'running', message: 'Ouverture de TikTok…' });
+    await setState(st);
+    jobUpdate(st, { status: 'running', message: 'Ouverture de TikTok…' });
     st = await openTag(st);
     await setState(st);
     return { ok: true };
@@ -51,7 +52,7 @@ async function handle(m, sender) {
   if (!st) return {};
 
   if (m.type === 'hello') {
-    if (!sender.tab || sender.tab.id !== st.tabId || !/\/tag\//.test(sender.tab.url || '')) return {};
+    if (!sender.tab || sender.tab.id !== st.tabId) return {};
     const p = st.payload;
     return { job: p.job, tag: p.tags[st.idx], minF: p.minF, maxF: p.maxF, langs: p.langs, remaining: Math.max(0, p.maxResults - st.totals.kept), maxAll: p.maxResults, totals: st.totals, seen: st.seen, origin: p.origin, token: p.token, tagIndex: st.idx, tagCount: p.tags.length };
   }

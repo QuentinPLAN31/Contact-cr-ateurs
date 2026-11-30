@@ -24,7 +24,8 @@ h2 { font-size: 18px; margin: 0 0 14px; }
 .muted { color: var(--muted); }
 .wrap { max-width: 1240px; margin: 0 auto; padding: 24px 20px 80px; }
 header.top { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); z-index: 5; gap: 12px; flex-wrap: wrap; }
-.logo { font-size: 17px; color: var(--text); text-decoration: none; }
+.logo { font-size: 17px; color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 9px; }
+.logo .mark { flex: none; }
 .logo span { color: var(--accent); }
 nav { display: flex; gap: 4px; flex-wrap: wrap; }
 nav a { color: var(--muted); text-decoration: none; padding: 8px 14px; border-radius: 999px; font-weight: 600; font-size: 14px; }

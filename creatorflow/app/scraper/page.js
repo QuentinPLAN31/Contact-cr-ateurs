@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 
 const STATUS = { pending: 'En attente', running: 'En cours', done: 'Terminée', error: 'Erreur', cancelled: 'Annulée' };
 const splitKw = q => [...new Set(String(q).split(/[\n,]+/).map(s => s.trim().replace(/^#/, '')).filter(Boolean))];
@@ -9,6 +9,7 @@ export default function Collecte() {
   const [err, setErr] = useState('');
   const [ext, setExt] = useState(false);
   const [busy, setBusy] = useState(false);
+  const lastJob = useRef(null);
   const [f, setF] = useState({ platform: 'tiktok', query: '', min_followers: 5000, max_followers: 200000, langs: 'fr, en', max_results: 30 });
 
   const load = useCallback(async () => {
@@ -19,7 +20,17 @@ export default function Collecte() {
 
   // L'extension répond « pong » quand elle est installée
   useEffect(() => {
-    const on = e => { if (e.source === window && e.data && e.data.cf === 'pong') setExt(true); };
+    const on = e => {
+      if (e.source !== window || !e.data) return;
+      if (e.data.cf === 'pong') setExt(true);
+      if (e.data.cf === 'run-ack' && !e.data.ok) {
+        setErr(e.data.error === 'stale'
+          ? 'L’extension a été rechargée : rafraîchis cette page (F5) puis relance la collecte.'
+          : 'L’extension n’a pas démarré la collecte (' + (e.data.error || 'pas de réponse') + '). Rafraîchis la page (F5) et réessaie.');
+        const id = lastJob.current;
+        if (id) fetch('/api/jobs', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status: 'cancelled' }) }).then(load);
+      }
+    };
     window.addEventListener('message', on);
     const ping = () => window.postMessage({ cf: 'ping' }, '*');
     ping(); const t = setInterval(ping, 2000);
@@ -35,6 +46,7 @@ export default function Collecte() {
       if (!info.token) throw new Error(info.error || 'Jeton indisponible');
       const r = await (await fetch('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, query: tags.join('\n') }) })).json();
       if (r.error) throw new Error(r.error);
+      lastJob.current = r.id;
       window.postMessage({ cf: 'run', payload: {
         job: { id: r.id }, tags, minF: parseInt(f.min_followers, 10) || 0, maxF: parseInt(f.max_followers, 10) || 0,
         langs: String(f.langs).toLowerCase().split(/[\s,/;]+/).filter(Boolean), maxResults: Math.min(parseInt(f.max_results, 10) || 30, 300),

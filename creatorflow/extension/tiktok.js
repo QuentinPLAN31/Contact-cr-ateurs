@@ -1,6 +1,17 @@
 // Tourne dans la page TikTok : fait défiler, lit les profils, filtre, envoie au dashboard.
 (() => {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let bar = null;
+  const banner = txt => {
+    try {
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483647;background:#14180a;color:#d7f22c;font:600 12px/1.4 system-ui,sans-serif;padding:8px 10px;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.4);pointer-events:none';
+        document.documentElement.appendChild(bar);
+      }
+      bar.textContent = 'CreatorFlow · ' + txt;
+    } catch (_) {}
+  };
   const send = msg => new Promise(res => { try { chrome.runtime.sendMessage(msg, r => res(r || {})); } catch (_) { res({}); } });
   const videoHandles = () => {
     const s = new Set();
@@ -22,7 +33,7 @@
   async function run(task) {
     const tot = { ...task.totals };
     const seen = new Set(task.seen);
-    const say = (message, extra = {}) => send({ type: 'post', body: { list: [], job: { id: task.job.id, status: 'running', found: tot.found, added: tot.added, message, ...extra } } });
+    const say = (message, extra = {}) => { banner(message); return send({ type: 'post', body: { list: [], job: { id: task.job.id, status: 'running', found: tot.found, added: tot.added, message, ...extra } } }); };
     const label = `#${task.tag} (${task.tagIndex + 1}/${task.tagCount})`;
 
     await say(`${label} : chargement…`);
@@ -78,7 +89,12 @@
   }
 
   (async () => {
-    const task = await send({ type: 'hello' });
+    let task = null;
+    for (let i = 0; i < 25 && !(task && task.job); i++) {
+      task = await send({ type: 'hello' });
+      if (task && task.job) break;
+      if (i === 0) await sleep(800); else await sleep(1500);
+    }
     if (!task || !task.job) return;
     await run(task);
   })();
