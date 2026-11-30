@@ -2,6 +2,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 
 const STATUS = { pending: 'En attente', running: 'En cours', done: 'Terminée', error: 'Erreur', cancelled: 'Annulée' };
+const LANGS = [['fr', 'Français'], ['en', 'Anglais'], ['de', 'Allemand'], ['es', 'Espagnol'], ['it', 'Italien'], ['pt', 'Portugais'], ['nl', 'Néerlandais']];
 const splitKw = q => [...new Set(String(q).split(/[\n,]+/).map(s => s.trim().replace(/^#/, '')).filter(Boolean))];
 
 export default function Collecte() {
@@ -10,7 +11,7 @@ export default function Collecte() {
   const [ext, setExt] = useState(false);
   const [busy, setBusy] = useState(false);
   const lastJob = useRef(null);
-  const [f, setF] = useState({ platform: 'tiktok', query: '', min_followers: 5000, max_followers: 200000, langs: 'fr, en', max_results: 30 });
+  const [f, setF] = useState({ platform: 'tiktok', query: '', min_followers: 5000, max_followers: 200000, langs: ['fr', 'en'], max_results: 30 });
 
   const load = useCallback(async () => {
     const r = await (await fetch('/api/jobs')).json();
@@ -49,7 +50,7 @@ export default function Collecte() {
       lastJob.current = r.id;
       window.postMessage({ cf: 'run', payload: {
         job: { id: r.id }, tags, minF: parseInt(f.min_followers, 10) || 0, maxF: parseInt(f.max_followers, 10) || 0,
-        langs: String(f.langs).toLowerCase().split(/[\s,/;]+/).filter(Boolean), maxResults: Math.min(parseInt(f.max_results, 10) || 30, 300),
+        langs: f.langs, maxResults: Math.min(parseInt(f.max_results, 10) || 30, 300),
         origin: location.origin, token: info.token,
       } }, '*');
       setF({ ...f, query: '' }); load();
@@ -91,11 +92,21 @@ export default function Collecte() {
         <div className="row" style={{ marginTop: 10 }}>
           <div><label>Abonnés min</label><input type="number" value={f.min_followers} onChange={e => setF({ ...f, min_followers: e.target.value })} /></div>
           <div><label>Abonnés max (0 = sans limite)</label><input type="number" value={f.max_followers} onChange={e => setF({ ...f, max_followers: e.target.value })} /></div>
-          <div><label>Langues (vide = toutes)</label><input value={f.langs} onChange={e => setF({ ...f, langs: e.target.value })} placeholder="fr, en" /></div>
           <div><label>Créateurs max</label><input type="number" value={f.max_results} onChange={e => setF({ ...f, max_results: e.target.value })} /></div>
           <div className="fit"><button className="btn" disabled={!ext || busy}>{busy ? '…' : 'Lancer'}</button></div>
         </div>
-        <p className="muted" style={{ marginBottom: 0 }}>Une petite fenêtre TikTok s’ouvre et se ferme toute seule à la fin. Reste connecté à TikTok dans Chrome. Tu peux fermer cette page, la collecte continue.</p>
+        <div style={{ marginTop: 12 }}>
+          <label>Langue des créateurs <span className="muted">(détectée sur la bio et les vidéos)</span></label>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
+            <button type="button" className="btn sm" style={{ opacity: f.langs.length === 0 ? 1 : 0.45 }} onClick={() => setF({ ...f, langs: [] })}>Toutes</button>
+            {LANGS.map(([c, n]) => {
+              const on = f.langs.includes(c);
+              return <button type="button" key={c} className="btn sm" style={{ opacity: on ? 1 : 0.45 }}
+                onClick={() => setF({ ...f, langs: on ? f.langs.filter(x => x !== c) : [...f.langs, c] })}>{on ? '✓ ' : ''}{n}</button>;
+            })}
+          </div>
+        </div>
+        <p className="muted" style={{ marginBottom: 0, marginTop: 12 }}>Une petite fenêtre TikTok s’ouvre et se ferme toute seule à la fin. Reste connecté à TikTok dans Chrome. Tu peux fermer cette page, la collecte continue.</p>
       </form>
 
       <div className="card">

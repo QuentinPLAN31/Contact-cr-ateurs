@@ -13,10 +13,28 @@
     } catch (_) {}
   };
   const send = msg => new Promise(res => { try { chrome.runtime.sendMessage(msg, r => res(r || {})); } catch (_) { res({}); } });
+  const caps = new Map(); // légendes des vidéos vues, par créateur (sert à détecter la langue)
   const videoHandles = () => {
     const s = new Set();
-    document.querySelectorAll('a[href*="/video/"]').forEach(a => { const m = (a.getAttribute('href') || '').match(/\/@([\w.]+)\/video\//); if (m) s.add(m[1]); });
+    document.querySelectorAll('a[href*="/video/"]').forEach(a => {
+      const m = (a.getAttribute('href') || '').match(/\/@([\w.]+)\/video\//);
+      if (!m) return;
+      s.add(m[1]);
+      const box = a.closest('[data-e2e*="item"], li') || a.parentElement || a;
+      const txt = [a.querySelector('img')?.alt, a.innerText, box.innerText].filter(Boolean).join(' ').slice(0, 400);
+      if (txt) caps.set(m[1], ((caps.get(m[1]) || '') + ' ' + txt).slice(-900));
+    });
     return s;
+  };
+  // Langue détectée sur le texte (bio + légendes) ; à défaut, langue déclarée sur le profil
+  const detectLang = async (text, declared) => {
+    const clean = text.replace(/https?:\S+|[#@]\S+|[\d_]+|[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    if (clean.length >= 12) {
+      const r = await send({ type: 'detect', text: clean });
+      const top = r && r.languages && r.languages[0];
+      if (top && (r.isReliable || top.percentage >= 60)) return top.language.slice(0, 2).toLowerCase();
+    }
+    return declared || '';
   };
 
   async function profile(h) {
@@ -73,11 +91,12 @@
       }
       tot.found++;
       const okF = p.followers >= task.minF && (!task.maxF || p.followers <= task.maxF);
-      const okL = !task.langs.length || !p.lang || task.langs.includes(p.lang);
+      const lang = await detectLang([p.nickname, p.bio, caps.get(h) || ''].join(' '), p.lang);
+      const okL = !task.langs.length || (lang && task.langs.includes(lang));
       if (okF && okL) {
         tot.kept++;
         const email = (p.bio.match(/[\w.+-]+@[\w-]+\.[\w.-]+/) || [''])[0];
-        const r = await send({ type: 'post', body: { list: [{ name: p.nickname, platform: 'tiktok', url: 'https://www.tiktok.com/@' + h, niche: task.tag, audience: p.followers, website: p.link, email, notes: p.bio.slice(0, 300) }], job: { id: task.job.id, status: 'running', found: tot.found, added: tot.added, message: `${label} : ${tot.kept} retenus` } } });
+        const r = await send({ type: 'post', body: { list: [{ name: p.nickname, platform: 'tiktok', url: 'https://www.tiktok.com/@' + h, niche: task.tag, audience: p.followers, website: p.link, email, notes: ((lang ? '[' + lang + '] ' : '') + p.bio).slice(0, 300) }], job: { id: task.job.id, status: 'running', found: tot.found, added: tot.added, message: `${label} : ${tot.kept} retenus` } } });
         if (r && r.added) tot.added += r.added;
         if (r && r.cancelled) return send({ type: 'tagDone', totals: tot, seen: [...seen], cancelled: true });
         if (tot.kept >= task.maxAll) break;

@@ -37,6 +37,8 @@ async function finish(st, status, message) {
 async function handle(m, sender) {
   if (m.type === 'app-seen') { await chrome.storage.local.set({ appOrigin: m.origin }); return {}; }
 
+  if (m.type === 'detect') return new Promise(res => chrome.i18n.detectLanguage(String(m.text || '').slice(0, 1500), r => res(r || {})));
+
   if (m.type === 'run') {
     const old = await getState();
     if (old && old.winId != null) chrome.windows.remove(old.winId).catch(() => {});
