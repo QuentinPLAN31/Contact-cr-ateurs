@@ -16,6 +16,16 @@
   "content_scripts": [
     {
       "matches": [
+        "https://www.tiktok.com/*"
+      ],
+      "js": [
+        "hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
         "https://*.vercel.app/*",
         "http://localhost:3000/*"
       ],

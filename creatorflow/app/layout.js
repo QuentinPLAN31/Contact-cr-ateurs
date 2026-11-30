@@ -5,7 +5,7 @@ export const metadata = { title: 'CreatorFlow', description: 'Trouve et contacte
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="fr" data-theme="lime">
+    <html lang="fr" data-theme="encre">
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />

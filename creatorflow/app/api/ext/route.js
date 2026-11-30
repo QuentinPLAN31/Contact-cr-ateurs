@@ -1,4 +1,4 @@
-import { addCreators, sb } from '@/lib/db';
+import { addCreators, sb, must } from '@/lib/db';
 import { collectToken } from '@/lib/collect-token';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
@@ -13,6 +13,13 @@ export async function POST(req) {
     if (!process.env.APP_PASSWORD) return json({ error: 'APP_PASSWORD non défini' }, 500);
     const body = JSON.parse(await req.text());
     if (body.token !== collectToken()) return json({ error: 'Jeton invalide' }, 401);
+
+    // L'extension demande la liste des créateurs TikTok déjà en base pour ne pas les re-analyser
+    if (body.known) {
+      const rows = await must(sb().from('creators').select('url').ilike('url', '%tiktok.com/@%').limit(50000));
+      const known = rows.map(x => ((x.url || '').match(/tiktok\.com\/@([\w.]+)/i) || [])[1]).filter(Boolean).map(h => h.toLowerCase());
+      return json({ known });
+    }
 
     const list = (Array.isArray(body.list) ? body.list : []).slice(0, 500).map(c => ({
       name: String(c.name || '').slice(0, 200), platform: String(c.platform || 'tiktok').slice(0, 20), url: String(c.url || '').slice(0, 300),

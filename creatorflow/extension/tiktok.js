@@ -6,13 +6,25 @@
     try {
       if (!bar) {
         bar = document.createElement('div');
-        bar.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483647;background:#14180a;color:#d7f22c;font:600 12px/1.4 system-ui,sans-serif;padding:8px 10px;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.4);pointer-events:none';
+        bar.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483647;background:#12224a;color:#fff;font:600 12px/1.4 system-ui,sans-serif;padding:8px 10px;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.4);pointer-events:none';
         document.documentElement.appendChild(bar);
       }
       bar.textContent = 'CreatorFlow · ' + txt;
     } catch (_) {}
   };
   const send = msg => new Promise(res => { try { chrome.runtime.sendMessage(msg, r => res(r || {})); } catch (_) { res({}); } });
+  const meta = new Map(); // infos fournies par TikTok lui-même : abonnés, langue des vidéos
+  window.addEventListener('message', e => {
+    if (e.source !== window || !e.data || !Array.isArray(e.data.cfItems)) return;
+    for (const it of e.data.cfItems) {
+      const m = meta.get(it.h) || { fol: 0, langs: {}, desc: '' };
+      if (it.fol) m.fol = it.fol;
+      if (it.l) m.langs[it.l] = (m.langs[it.l] || 0) + 1;
+      m.desc = (m.desc + ' ' + (it.d || '')).slice(-600);
+      meta.set(it.h, m);
+    }
+  });
+  window.postMessage({ cfReplay: 1 }, '*'); // récupère ce que TikTok a déjà chargé avant que ce script démarre
   const caps = new Map(); // légendes des vidéos vues, par créateur (sert à détecter la langue)
   const videoHandles = () => {
     const s = new Set();
@@ -24,6 +36,7 @@
       const txt = [a.querySelector('img')?.alt, a.innerText, box.innerText].filter(Boolean).join(' ').slice(0, 400);
       if (txt) caps.set(m[1], ((caps.get(m[1]) || '') + ' ' + txt).slice(-900));
     });
+    meta.forEach((_, h) => s.add(h));
     return s;
   };
   // Langue détectée sur le texte (bio + légendes) ; à défaut, langue déclarée sur le profil
@@ -53,6 +66,10 @@
     const seen = new Set(task.seen);
     const say = async (message, extra = {}) => { banner(message); const r = await send({ type: 'post', body: { list: [], job: { id: task.job.id, status: 'running', found: tot.found, added: tot.added, message, ...extra } } }); if (r && r.error) banner('⚠ envoi au dashboard impossible : ' + r.error); return r; };
     const label = `#${task.tag} (${task.tagIndex + 1}/${task.tagCount})`;
+    // Créateurs déjà enregistrés : on ne les ré-analyse pas et ils ne comptent pas dans le quota
+    const kr = await send({ type: 'post', body: { known: true } });
+    const known = new Set((kr && kr.known) || []);
+    const isNew = h => !known.has(h.toLowerCase()) && !seen.has(h);
 
     await say(`${label} : chargement…`);
     await sleep(4500);
@@ -65,19 +82,32 @@
       while (Date.now() < end && handles.size === 0) { await sleep(5000); handles = videoHandles(); }
       if (handles.size === 0) return send({ type: 'tagDone', totals: tot, seen: [...seen], error: 'TikTok n’affiche aucune vidéo (connexion requise ?). Relance après t’être connecté à TikTok.' });
     }
-    for (let i = 0; i < 15 && handles.size < Math.max(30, task.remaining * 3); i++) {
+    const fresh = () => [...handles].filter(isNew).length;
+    for (let i = 0; i < 25 && fresh() < Math.max(30, task.remaining * 3); i++) {
       window.scrollTo(0, document.body.scrollHeight);
-      await say(`${label} : défilement… ${handles.size} créateurs repérés`);
+      await say(`${label} : défilement… ${fresh()} nouveaux créateurs repérés (${handles.size - fresh()} déjà en base)`);
       await sleep(1800);
       handles = videoHandles();
     }
 
     // 2. Analyser chaque profil
     let fails = 0, pauses = 0;
+    // Quota par hashtag (le reste va aux suivants) et durée max : évite de rester des heures sur un seul hashtag
+    const quota = Math.ceil((task.maxAll - tot.kept) / Math.max(1, task.tagCount - task.tagIndex));
+    const stopAt = Math.min(task.maxAll, tot.kept + quota), t0 = Date.now();
     for (const h of handles) {
-      if (tot.kept >= task.maxAll) break;
-      if (seen.has(h)) continue;
+      if (tot.kept >= stopAt || Date.now() - t0 > 6 * 60 * 1000) break;
+      if (!isNew(h)) continue;
       seen.add(h);
+      // Pré-tri avec les données de TikTok : abonnés et langue des vidéos, sans ouvrir le profil
+      const mt = meta.get(h);
+      let vlang = '';
+      if (mt) {
+        if (mt.fol && (mt.fol < task.minF || (task.maxF && mt.fol > task.maxF))) continue;
+        const top = Object.entries(mt.langs).filter(([k]) => k && k !== 'un').sort((a, b) => b[1] - a[1])[0];
+        if (top) vlang = top[0].slice(0, 2);
+        if (task.langs.length && vlang && !task.langs.includes(vlang)) continue;
+      }
       let p;
       try { p = await profile(h); fails = 0; } catch (_) {
         fails++;
@@ -91,18 +121,19 @@
       }
       tot.found++;
       const okF = p.followers >= task.minF && (!task.maxF || p.followers <= task.maxF);
-      const lang = await detectLang([p.nickname, p.bio, caps.get(h) || ''].join(' '), p.lang);
+      const lang = vlang || await detectLang([p.nickname, p.bio, caps.get(h) || '', (mt && mt.desc) || ''].join(' '), p.lang);
       const okL = !task.langs.length || (lang && task.langs.includes(lang));
       if (okF && okL) {
         tot.kept++;
         const email = (p.bio.match(/[\w.+-]+@[\w-]+\.[\w.-]+/) || [''])[0];
+        known.add(h.toLowerCase());
         const r = await send({ type: 'post', body: { list: [{ name: p.nickname, platform: 'tiktok', url: 'https://www.tiktok.com/@' + h, niche: task.tag, audience: p.followers, website: p.link, email, notes: ((lang ? '[' + lang + '] ' : '') + p.bio).slice(0, 300) }], job: { id: task.job.id, status: 'running', found: tot.found, added: tot.added, message: `${label} : ${tot.kept} retenus` } } });
         if (r && r.added) tot.added += r.added;
         if (r && r.cancelled) return send({ type: 'tagDone', totals: tot, seen: [...seen], cancelled: true });
-        if (tot.kept >= task.maxAll) break;
+        if (tot.kept >= stopAt) break;
       }
-      await say(`${label} : analyse ${tot.found} · retenus ${tot.kept}`);
-      await sleep(1500 + Math.random() * 1800);
+      if (tot.found % 4 === 0) await say(`${label} : analyse ${tot.found} · retenus ${tot.kept}`);
+      await sleep(700 + Math.random() * 900);
     }
     return send({ type: 'tagDone', totals: tot, seen: [...seen] });
   }
