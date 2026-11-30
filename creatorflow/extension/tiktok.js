@@ -33,7 +33,7 @@
   async function run(task) {
     const tot = { ...task.totals };
     const seen = new Set(task.seen);
-    const say = (message, extra = {}) => { banner(message); return send({ type: 'post', body: { list: [], job: { id: task.job.id, status: 'running', found: tot.found, added: tot.added, message, ...extra } } }); };
+    const say = async (message, extra = {}) => { banner(message); const r = await send({ type: 'post', body: { list: [], job: { id: task.job.id, status: 'running', found: tot.found, added: tot.added, message, ...extra } } }); if (r && r.error) banner('⚠ envoi au dashboard impossible : ' + r.error); return r; };
     const label = `#${task.tag} (${task.tagIndex + 1}/${task.tagCount})`;
 
     await say(`${label} : chargement…`);

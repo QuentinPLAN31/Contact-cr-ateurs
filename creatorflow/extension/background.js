@@ -5,10 +5,16 @@ const setState = st => S.set({ st });
 const clearState = () => S.remove('st');
 
 async function post(origin, token, body) {
+  const url = origin + '/api/collect';
+  const keep = (ok, status, error) => chrome.storage.local.set({ lastPost: { t: Date.now(), ok, status, error, url } }).catch(() => {});
   try {
-    const r = await fetch(origin + '/api/collect', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token, ...body }) });
-    return await r.json();
-  } catch (e) { return { error: String(e.message || e) }; }
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token, ...body }) });
+    const txt = await r.text();
+    let j; try { j = JSON.parse(txt); } catch (_) { j = { error: 'Réponse inattendue (HTTP ' + r.status + ') : ' + txt.replace(/\s+/g, ' ').slice(0, 80) }; }
+    if (!r.ok && !j.error) j.error = 'HTTP ' + r.status;
+    await keep(!j.error, r.status, j.error || '');
+    return j;
+  } catch (e) { const error = 'Connexion impossible : ' + String(e.message || e); await keep(false, 0, error); return { error }; }
 }
 const jobUpdate = (st, patch) => post(st.payload.origin, st.payload.token, { list: [], job: { id: st.payload.job.id, ...patch } });
 
