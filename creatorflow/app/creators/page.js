@@ -107,7 +107,8 @@ export default function Creators() {
           <p className="muted" style={{ marginTop: 0 }}>Colonnes : name, email, url, niche, audience, platform (youtube, tiktok, instagram, linkedin, x…)</p>
           <input type="file" accept=".csv,text/csv" onChange={onFile} />
           <textarea style={{ marginTop: 10, minHeight: 80 }} placeholder="…ou colle ton CSV ici" value={csv} onChange={e => setCsv(e.target.value)} />
-          <div style={{ marginTop: 10 }}><button className="btn" disabled={!csv} onClick={importCsv}>Importer</button></div>
+          <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="btn" disabled={!csv} onClick={importCsv}>Importer</button><a className="btn ghost" href="/api/export">Télécharger une sauvegarde (CSV)</a></div>
+          <p className="muted" style={{ marginBottom: 0 }}>Une sauvegarde est aussi envoyée chaque jour par email à ton adresse Gmail d’envoi.</p>
         </div>
       </div>
 

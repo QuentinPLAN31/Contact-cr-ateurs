@@ -1,4 +1,5 @@
 import { safe } from '@/lib/api';
+import { getUid } from '@/lib/auth';
 import { sb, must, getSettings } from '@/lib/db';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -8,12 +9,13 @@ import { firstWebsite } from '@/lib/findemail';
 const bad = (error, status = 400) => Response.json({ error }, { status });
 
 async function _GET(req) {
+  const uid = await getUid();
   const sp = new URL(req.url).searchParams;
   const q = sp.get('q'), platform = sp.get('platform') || 'youtube';
   if (!q) return Response.json({ items: [] });
-  const items = platform === 'youtube' ? await youtube(q) : await apify(platform, q);
+  const items = platform === 'youtube' ? await youtube(q) : await apify(uid, platform, q);
   if (items.error) return bad(items.error);
-  const rows = await must(sb().from('creators').select('url').not('url', 'is', null).limit(20000));
+  const rows = await must(sb().from('creators').select('url').eq('user_id', uid).not('url', 'is', null).limit(20000));
   const have = new Set(rows.map(r => r.url));
   return Response.json({ items: items.map(i => ({ ...i, added: have.has(i.url) })).sort((a, b) => b.audience - a.audience) });
 }
@@ -35,10 +37,10 @@ async function youtube(q) {
 }
 
 
-async function apify(platform, q) {
+async function apify(uid, platform, q) {
   const token = process.env.APIFY_TOKEN;
   if (!token) return { error: 'Variable APIFY_TOKEN manquante (compte Apify gratuit).' };
-  const s = await getSettings();
+  const s = await getSettings(uid);
   const actor = (s[`apify_${platform}_actor`] || '').trim();
   if (!actor) return { error: `Renseigne l’acteur Apify pour ${platform} dans Réglages.` };
   let input;

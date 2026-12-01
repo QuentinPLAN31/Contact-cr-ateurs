@@ -1,9 +1,14 @@
 -- À coller dans Supabase > SQL Editor > Run
-create table if not exists creators (
+-- Repart de zéro avec des comptes utilisateurs (les anciennes données de test sont supprimées).
+drop table if exists messages, scrape_jobs, creators, sequence, settings cascade;
+
+create table creators (
   id bigint generated always as identity primary key,
+  user_id uuid not null,
   name text not null,
   platform text default 'youtube',
   url text,
+  website text,
   email text,
   niche text,
   audience bigint default 0,
@@ -13,15 +18,27 @@ create table if not exists creators (
   last_sent_at timestamptz,
   created_at timestamptz default now()
 );
-create table if not exists sequence (
-  step int primary key,
+create index creators_user_idx on creators (user_id, id desc);
+
+create table sequence (
+  user_id uuid not null,
+  step int not null,
   delay_days int default 0,
   subject text,
-  body text
+  body text,
+  primary key (user_id, step)
 );
-create table if not exists settings (key text primary key, value text);
-create table if not exists messages (
+
+create table settings (
+  user_id uuid not null,
+  key text not null,
+  value text,
+  primary key (user_id, key)
+);
+
+create table messages (
   id bigint generated always as identity primary key,
+  user_id uuid not null,
   creator_id bigint,
   step int,
   channel text default 'email',
@@ -31,34 +48,11 @@ create table if not exists messages (
   error text,
   sent_at timestamptz default now()
 );
-alter table creators enable row level security;
-alter table sequence enable row level security;
-alter table settings enable row level security;
-alter table messages enable row level security;
+create index messages_user_idx on messages (user_id, sent_at desc);
 
-insert into sequence (step, delay_days, subject, body) values
-(1, 0, 'Collab {{produit}} x {{chaine}} ?', E'Salut {{prenom}},\n\nJ''ai découvert ta chaîne {{chaine}} et j''aime beaucoup ton contenu.\n\nJe fonde {{produit}} et je pense que ça parlerait à ton audience. Je te propose de tester l''outil gratuitement, et si ça te plaît, on peut monter une collab (commission sur les inscriptions ou vidéo sponsorisée, à voir ensemble).\n\nÇa t''intéresse d''en discuter ? {{lien}}\n\n{{expediteur}}'),
-(2, 3, 'Re: Collab {{produit}} x {{chaine}} ?', E'Salut {{prenom}},\n\nPetite relance sur mon message précédent. Je peux t''envoyer un accès gratuit complet pour que tu te fasses ton avis, sans engagement.\n\n{{expediteur}}'),
-(3, 5, 'Dernière relance : {{produit}}', E'Salut {{prenom}},\n\nDernier message de ma part, je ne veux pas t''embêter. Si une collab t''intéresse un jour, ma porte reste ouverte.\n\n{{expediteur}}')
-on conflict (step) do nothing;
-
-insert into settings (key, value) values
-('daily_cap', '30'),
-('footer', 'Pour ne plus recevoir mes messages, réponds simplement « STOP ».'),
-('apify_tiktok_actor', 'clockworks/tiktok-scraper'),
-('apify_tiktok_input', '{"hashtags":["{{q}}"],"resultsPerPage":20}'),
-('apify_instagram_actor', 'apify/instagram-hashtag-scraper'),
-('apify_instagram_input', '{"hashtags":["{{q}}"],"resultsLimit":20}'),
-('apify_linkedin_actor', ''),
-('apify_linkedin_input', '{"searchQuery":"{{q}}"}'),
-('apify_x_actor', ''),
-('apify_x_input', '{"searchTerms":["{{q}}"]}')
-on conflict (key) do nothing;
-
-alter table creators add column if not exists website text;
-
-create table if not exists scrape_jobs (
+create table scrape_jobs (
   id bigint generated always as identity primary key,
+  user_id uuid not null,
   platform text not null,
   query text not null,
   min_followers int default 0,
@@ -71,4 +65,10 @@ create table if not exists scrape_jobs (
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
+create index scrape_jobs_user_idx on scrape_jobs (user_id, id desc);
+
+alter table creators enable row level security;
+alter table sequence enable row level security;
+alter table settings enable row level security;
+alter table messages enable row level security;
 alter table scrape_jobs enable row level security;

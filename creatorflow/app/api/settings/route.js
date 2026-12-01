@@ -1,18 +1,26 @@
 import { safe } from '@/lib/api';
+import { getUid } from '@/lib/auth';
+import { encrypt } from '@/lib/crypto';
 import { sb, must, getSettings } from '@/lib/db';
 export const dynamic = 'force-dynamic';
 
-const ENV = ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'APP_PASSWORD', 'GMAIL_USER', 'GMAIL_APP_PASSWORD', 'YOUTUBE_API_KEY'];
+const KEYS = ['sender_name', 'product_name', 'product_url', 'daily_cap', 'footer', 'gmail_user'];
+const MASK = '••••••••';
 
 async function _GET() {
-  let settings = {}, dbError = null;
-  try { settings = await getSettings(); } catch (e) { dbError = String(e.message || e); }
-  return Response.json({ settings, dbError, env: Object.fromEntries(ENV.map(k => [k, !!process.env[k]])) });
+  const uid = await getUid();
+  const s = await getSettings(uid);
+  const has = !!s.gmail_app_password;
+  delete s.gmail_app_password;
+  return Response.json({ settings: s, hasGmailPassword: has });
 }
 async function _PUT(req) {
+  const uid = await getUid();
   const b = await req.json();
-  const rows = Object.entries(b).map(([key, value]) => ({ key, value: String(value ?? '') }));
-  if (rows.length) await must(sb().from('settings').upsert(rows));
+  const rows = KEYS.filter(k => k in b).map(k => ({ user_id: uid, key: k, value: String(b[k] ?? '').trim() }));
+  const pw = String(b.gmail_app_password || '').replace(/\s+/g, '');
+  if (pw && pw !== MASK.replace(/\s+/g, '')) rows.push({ user_id: uid, key: 'gmail_app_password', value: encrypt(pw) });
+  if (rows.length) await must(sb().from('settings').upsert(rows, { onConflict: 'user_id,key' }));
   return Response.json({ ok: true });
 }
 export const GET = safe(_GET);

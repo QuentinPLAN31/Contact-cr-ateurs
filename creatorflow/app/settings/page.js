@@ -8,20 +8,17 @@ const BASE = [
   ['daily_cap', 'Plafond d’emails par jour'],
   ['footer', 'Mention de désinscription (bas des emails)'],
 ];
-const ENV_HELP = {
-  SUPABASE_URL: 'URL du projet Supabase', SUPABASE_SERVICE_KEY: 'clé service_role Supabase', APP_PASSWORD: 'mot de passe d’accès à l’app',
-  GMAIL_USER: 'adresse Gmail d’envoi', GMAIL_APP_PASSWORD: 'mot de passe d’application Gmail', YOUTUBE_API_KEY: 'clé YouTube Data API v3',
-};
-
 export default function Settings() {
   const [s, setS] = useState({});
-  const [env, setEnv] = useState({});
+  const [hasPw, setHasPw] = useState(false);
+  const [pw, setPw] = useState('');
   const [msg, setMsg] = useState('');
   const [dbError, setDbError] = useState('');
-  useEffect(() => { fetch('/api/settings').then(r => r.json()).then(r => { setS(r.settings || {}); setEnv(r.env || {}); setDbError(r.dbError || ''); }); }, []);
+  useEffect(() => { fetch('/api/settings').then(r => r.json()).then(r => { setS(r.settings || {}); setHasPw(!!r.hasGmailPassword); setDbError(r.error || ''); }); }, []);
   const save = async e => {
     e.preventDefault();
-    await fetch('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(s) });
+    await fetch('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...s, gmail_app_password: pw }) });
+    if (pw) { setHasPw(true); setPw(''); }
     setMsg('Réglages enregistrés.');
   };
   const set = (k, v) => setS({ ...s, [k]: v });
@@ -35,16 +32,16 @@ export default function Settings() {
           <h2>Général</h2>
           <div className="grid2">{BASE.map(([k, l]) => <div key={k}><label>{l}</label><input value={s[k] || ''} onChange={e => set(k, e.target.value)} /></div>)}</div>
         </div>
+        <div className="card">
+          <h2>Envoi des emails (Gmail)</h2>
+          <p className="muted" style={{ marginTop: 0 }}>Tes messages partent depuis ta propre adresse Gmail. Dans ton compte Google : Sécurité, validation en 2 étapes, puis « Mots de passe des applications ». Le mot de passe est stocké chiffré.</p>
+          <div className="grid2">
+            <div><label>Adresse Gmail d’envoi</label><input type="email" value={s.gmail_user || ''} onChange={e => set('gmail_user', e.target.value)} /></div>
+            <div><label>Mot de passe d’application</label><input type="password" value={pw} placeholder={hasPw ? '•••••••• (enregistré, laisse vide pour le garder)' : ''} onChange={e => setPw(e.target.value)} autoComplete="new-password" /></div>
+          </div>
+        </div>
         <button className="btn">Enregistrer</button>
       </form>
-      <div className="card" style={{ marginTop: 18 }}>
-        <h2>Variables d’environnement (Vercel)</h2>
-        <p className="muted" style={{ marginTop: 0 }}>Les secrets ne sont jamais stockés dans la base. Ajoute-les dans Vercel → Settings → Environment Variables.</p>
-        {Object.entries(ENV_HELP).map(([k, h]) => (
-          <div key={k} style={{ padding: '4px 0' }}><span className={env[k] ? 'okc' : 'err'}>{env[k] ? '✓' : '✗'}</span> <code>{k}</code> <span className="muted">· {h}</span></div>
-        ))}
-        <p className="muted">Gmail : Sécurité du compte Google → validation en 2 étapes → « Mots de passe des applications ». YouTube : console.cloud.google.com → activer YouTube Data API v3 → Clé API.</p>
-      </div>
     </>
   );
 }
