@@ -7,6 +7,9 @@ async function sha(s) {
 
 export async function middleware(req) {
   const { pathname } = req.nextUrl;
+  const pw0 = process.env.APP_PASSWORD;
+  // Pas de mot de passe défini (APP_PASSWORD absent) = accès libre, sans écran de connexion
+  if (!pw0) return pathname.startsWith('/login') ? NextResponse.redirect(new URL('/', req.url)) : NextResponse.next();
   if (pathname.startsWith('/login') || pathname.startsWith('/api/login') || pathname === '/api/ext') return NextResponse.next();
   const pw = process.env.APP_PASSWORD;
   const tok = req.cookies.get('cf_auth')?.value;

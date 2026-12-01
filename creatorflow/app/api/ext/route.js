@@ -10,7 +10,7 @@ export async function OPTIONS() { return new Response(null, { status: 204, heade
 // Appelé par l'extension : ajoute des créateurs et/ou met à jour la progression d'une tâche.
 export async function POST(req) {
   try {
-    if (!process.env.APP_PASSWORD) return json({ error: 'APP_PASSWORD non défini' }, 500);
+    if (!process.env.APP_PASSWORD && !process.env.SUPABASE_SERVICE_KEY) return json({ error: 'Variables du serveur manquantes' }, 500);
     const body = JSON.parse(await req.text());
     if (body.token !== collectToken()) return json({ error: 'Jeton invalide' }, 401);
 
