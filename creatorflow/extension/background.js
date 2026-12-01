@@ -62,7 +62,7 @@ async function handle(m, sender) {
   if (m.type === 'hello') {
     if (!sender.tab || sender.tab.id !== st.tabId) return {};
     const p = st.payload;
-    return { job: p.job, tag: p.tags[st.idx], minF: p.minF, maxF: p.maxF, langs: p.langs, remaining: Math.max(0, p.maxResults - st.totals.kept), maxAll: p.maxResults, totals: st.totals, seen: st.seen, origin: p.origin, token: p.token, tagIndex: st.idx, tagCount: p.tags.length };
+    return { job: p.job, tag: p.tags[st.idx], minF: p.minF, maxF: p.maxF, langs: p.langs, must: p.must || [], any: p.any || [], not: p.not || [], remaining: Math.max(0, p.maxResults - st.totals.kept), maxAll: p.maxResults, totals: st.totals, seen: st.seen, origin: p.origin, token: p.token, tagIndex: st.idx, tagCount: p.tags.length };
   }
 
   if (m.type === 'post') return post(st.payload.origin, st.payload.token, m.body);
@@ -82,7 +82,18 @@ async function handle(m, sender) {
   return {};
 }
 
+// Connexion TikTok : le cookie de session existe seulement si l'utilisateur est connecté.
+async function ttLoggedIn() {
+  const c = await chrome.cookies.get({ url: 'https://www.tiktok.com', name: 'sessionid' }).catch(() => null);
+  return !!(c && c.value);
+}
+
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m && m.type === 'tt-status') { ttLoggedIn().then(v => reply({ loggedIn: v }), () => reply({ loggedIn: false })); return true; }
+  if (m && m.type === 'tt-login') {
+    chrome.windows.create({ url: 'https://www.tiktok.com/login', type: 'popup', width: 520, height: 760, focused: true }).then(() => reply({ ok: true }), () => chrome.tabs.create({ url: 'https://www.tiktok.com/login' }).then(() => reply({ ok: true })));
+    return true;
+  }
   handle(m, sender).then(reply, e => reply({ error: String(e.message || e) }));
   return true;
 });

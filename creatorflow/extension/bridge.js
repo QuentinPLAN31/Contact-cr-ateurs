@@ -19,6 +19,8 @@ window.addEventListener('message', e => {
         tell({ cf: 'run-ack', ok: !err && !!(r && r.ok), error: err ? err.message : (r && r.error) || '' });
       });
     }
+    if (d.cf === 'tt-status') chrome.runtime.sendMessage({ type: 'tt-status' }, r => { void chrome.runtime.lastError; tell({ cf: 'tt-status-res', loggedIn: !!(r && r.loggedIn) }); });
+    if (d.cf === 'tt-login') chrome.runtime.sendMessage({ type: 'tt-login' }, () => void chrome.runtime.lastError);
     if (d.cf === 'cancel') chrome.runtime.sendMessage({ type: 'cancel' }, () => void chrome.runtime.lastError);
   } catch (x) { if (d.cf === 'run') tell({ cf: 'run-ack', ok: false, error: 'stale' }); }
 });

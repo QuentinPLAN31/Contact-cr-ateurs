@@ -17,7 +17,8 @@
   window.addEventListener('message', e => {
     if (e.source !== window || !e.data || !Array.isArray(e.data.cfItems)) return;
     for (const it of e.data.cfItems) {
-      const m = meta.get(it.h) || { fol: 0, langs: {}, desc: '' };
+      const m = meta.get(it.h) || { fol: 0, langs: {}, desc: '', vids: [] };
+      if (it.d && m.vids.length < 40 && !m.vids.includes(it.d)) m.vids.push(it.d);
       if (it.fol) m.fol = it.fol;
       if (it.l) m.langs[it.l] = (m.langs[it.l] || 0) + 1;
       m.desc = (m.desc + ' ' + (it.d || '')).slice(-600);
@@ -25,6 +26,19 @@
     }
   });
   window.postMessage({ cfReplay: 1 }, '*'); // récupère ce que TikTok a déjà chargé avant que ce script démarre
+  // Filtre de sujet : une vidéo doit contenir TOUS les mots « obligatoires », au moins un mot « au moins un »,
+  // et aucun mot exclu. Un créateur est gardé s'il a au moins une vidéo qui correspond (et pas plus de vidéos exclues que valides).
+  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const topicOk = (task, texts) => {
+    const must = (task.must || []).map(norm), any = (task.any || []).map(norm), not = (task.not || []).map(norm);
+    if (!must.length && !any.length && !not.length) return true;
+    let good = 0, bad = 0;
+    for (const t of texts.map(norm)) {
+      if (not.some(w => t.includes(w))) { bad++; continue; }
+      if (must.every(w => t.includes(w)) && (!any.length || any.some(w => t.includes(w)))) good++;
+    }
+    return good >= 1 && bad <= good;
+  };
   const caps = new Map(); // légendes des vidéos vues, par créateur (sert à détecter la langue)
   const videoHandles = () => {
     const s = new Set();
@@ -116,6 +130,7 @@
         if (top) vlang = top[0].slice(0, 2);
         if (task.langs.length && vlang && !task.langs.includes(vlang)) continue;
       }
+      if (!topicOk(task, mt && mt.vids.length ? mt.vids : [caps.get(h) || ''])) continue;
       let p;
       try { p = await profile(h); fails = 0; } catch (_) {
         fails++;

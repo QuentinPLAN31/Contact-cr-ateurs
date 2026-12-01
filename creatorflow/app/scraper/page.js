@@ -10,8 +10,9 @@ export default function Collecte() {
   const [err, setErr] = useState('');
   const [ext, setExt] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [tt, setTt] = useState(null); // null = inconnu, true/false = connecté à TikTok
   const lastJob = useRef(null);
-  const [f, setF] = useState({ platform: 'tiktok', query: '', min_followers: 5000, max_followers: 200000, langs: ['fr', 'en'], max_results: 30 });
+  const [f, setF] = useState({ platform: 'tiktok', query: '', min_followers: 5000, max_followers: 200000, langs: ['fr', 'en'], max_results: 30, mode: 'hashtags', must: '', any: '', not: '' });
 
   const load = useCallback(async () => {
     const r = await (await fetch('/api/jobs')).json();
@@ -24,6 +25,7 @@ export default function Collecte() {
     const on = e => {
       if (e.source !== window || !e.data) return;
       if (e.data.cf === 'pong') setExt(true);
+      if (e.data.cf === 'tt-status-res') setTt(!!e.data.loggedIn);
       if (e.data.cf === 'run-ack' && !e.data.ok) {
         setErr(e.data.error === 'stale'
           ? 'L’extension a été rechargée : rafraîchis cette page (F5) puis relance la collecte.'
@@ -34,13 +36,15 @@ export default function Collecte() {
     };
     window.addEventListener('message', on);
     const ping = () => window.postMessage({ cf: 'ping' }, '*');
-    ping(); const t = setInterval(ping, 2000);
+    const ping2 = () => { ping(); window.postMessage({ cf: 'tt-status' }, '*'); };
+    ping2(); const t = setInterval(ping2, 2000);
     return () => { window.removeEventListener('message', on); clearInterval(t); };
   }, []);
 
   const launch = async e => {
     e.preventDefault(); setErr(''); setBusy(true);
     try {
+      if (tt === false) throw new Error('Connecte-toi d’abord à TikTok (bouton ci-dessus).');
       const tags = splitKw(f.query);
       if (!tags.length) throw new Error('Ajoute au moins un hashtag ou mot-clé.');
       const info = await (await fetch('/api/collect-info')).json();
@@ -50,6 +54,7 @@ export default function Collecte() {
       lastJob.current = r.id;
       window.postMessage({ cf: 'run', payload: {
         job: { id: r.id }, tags, minF: parseInt(f.min_followers, 10) || 0, maxF: parseInt(f.max_followers, 10) || 0,
+        must: f.mode === 'topic' ? splitKw(f.must) : [], any: f.mode === 'topic' ? splitKw(f.any) : [], not: f.mode === 'topic' ? splitKw(f.not) : [],
         langs: f.langs, maxResults: Math.min(parseInt(f.max_results, 10) || 30, 300),
         origin: location.origin, token: info.token,
       } }, '*');
@@ -82,6 +87,16 @@ export default function Collecte() {
         </div>
       )}
 
+      {ext && (tt === false ? (
+        <div className="card" style={{ borderColor: 'var(--accent, #ff6b5b)' }}>
+          <h2>Connecte-toi à TikTok</h2>
+          <p className="muted" style={{ marginTop: 0 }}>TikTok n’affiche les hashtags qu’aux comptes connectés. Une petite fenêtre s’ouvre : connecte-toi (un compte TikTok quelconque suffit), puis ferme-la. Cette page détecte la connexion toute seule.</p>
+          <button type="button" className="btn" onClick={() => window.postMessage({ cf: 'tt-login' }, '*')}>Me connecter à TikTok</button>
+        </div>
+      ) : tt === true ? (
+        <div className="msg"><span className="okc">● TikTok connecté</span> <span className="muted">— tu es prêt à collecter.</span></div>
+      ) : null)}
+
       <form className="card" onSubmit={launch}>
         <h2>{ext ? 'Nouvelle collecte' : '2. Nouvelle collecte'}</h2>
         <div className="row">
@@ -89,11 +104,23 @@ export default function Collecte() {
             <select value={f.platform} onChange={e => setF({ ...f, platform: e.target.value })}><option value="tiktok">TikTok</option><option value="instagram" disabled>Instagram (bientôt)</option></select></div>
           <div><label>Hashtags (un par ligne ou séparés par des virgules)</label><textarea style={{ minHeight: 70 }} placeholder={'notion\nproductivité\nia outils'} value={f.query} onChange={e => setF({ ...f, query: e.target.value })} /></div>
         </div>
+        <div style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {[['hashtags', 'Par hashtags (simple)'], ['topic', 'Par sujet (filtré)']].map(([k, l]) => (
+            <button type="button" key={k} className="btn sm" style={{ opacity: f.mode === k ? 1 : 0.45 }} onClick={() => setF({ ...f, mode: k })}>{l}</button>
+          ))}
+        </div>
+        {f.mode === 'hashtags' && <p className="muted" style={{ margin: '6px 0 0' }}>On garde les créateurs des vidéos trouvées sous ces hashtags, sans vérifier le sujet.</p>}
+        {f.mode === 'topic' && <><div className="row" style={{ marginTop: 10 }}>
+          <div><label>Sujet obligatoire <span className="muted">(tous ces mots dans la vidéo)</span></label><input placeholder="tennis" value={f.must} onChange={e => setF({ ...f, must: e.target.value })} /></div>
+          <div><label>Angle <span className="muted">(au moins un)</span></label><input placeholder="pronostic, prédiction, paris" value={f.any} onChange={e => setF({ ...f, any: e.target.value })} /></div>
+          <div><label>Exclure</label><input placeholder="foot, astrologie, voyance" value={f.not} onChange={e => setF({ ...f, not: e.target.value })} /></div>
+        </div>
+        <p className="muted" style={{ margin: '4px 0 0' }}>Les hashtags servent à trouver des vidéos ; ces trois champs gardent seulement les créateurs dont les vidéos parlent vraiment du sujet (légende et hashtags).</p></>}
         <div className="row" style={{ marginTop: 10 }}>
           <div><label>Abonnés min</label><input type="number" value={f.min_followers} onChange={e => setF({ ...f, min_followers: e.target.value })} /></div>
           <div><label>Abonnés max (0 = sans limite)</label><input type="number" value={f.max_followers} onChange={e => setF({ ...f, max_followers: e.target.value })} /></div>
           <div><label>Créateurs max</label><input type="number" value={f.max_results} onChange={e => setF({ ...f, max_results: e.target.value })} /></div>
-          <div className="fit"><button className="btn" disabled={!ext || busy}>{busy ? '…' : 'Lancer'}</button></div>
+          <div className="fit"><button className="btn" disabled={!ext || busy || tt === false}>{busy ? '…' : 'Lancer'}</button></div>
         </div>
         <div style={{ marginTop: 12 }}>
           <label>Langue des créateurs <span className="muted">(détectée sur la bio et les vidéos)</span></label>

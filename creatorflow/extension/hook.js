@@ -12,7 +12,7 @@
         h: i.author && i.author.uniqueId,
         fol: i.authorStats && Number(i.authorStats.followerCount) || 0,
         l: String(i.textLanguage || '').toLowerCase(),
-        d: String(i.desc || '').slice(0, 200),
+        d: String(i.desc || '').slice(0, 300),
       })).filter(x => x.h);
       if (out.length) { buf.push(...out); window.postMessage({ cfItems: out }, '*'); }
     } catch (_) {}
