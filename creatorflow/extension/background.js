@@ -20,7 +20,8 @@ const jobUpdate = (st, patch) => post(st.payload.origin, st.payload.token, { lis
 
 async function openTag(st) {
   st.beat = Date.now();
-  const url = 'https://www.tiktok.com/tag/' + encodeURIComponent(st.payload.tags[st.idx]);
+  const t = st.payload.tags[st.idx];
+  const url = t.startsWith('q:') ? 'https://www.tiktok.com/search/video?q=' + encodeURIComponent(t.slice(2)) : 'https://www.tiktok.com/tag/' + encodeURIComponent(t);
   if (st.tabId != null) {
     try { await chrome.tabs.update(st.tabId, { url }); return st; } catch (_) { /* fenêtre fermée */ }
   }
@@ -29,6 +30,7 @@ async function openTag(st) {
   return st;
 }
 
+const rejTxt = st => { const r = st.totals.rej; return r && r.scan !== undefined ? ` (repérés ${r.scan} · écartés : abonnés ${r.fol}, langue ${r.lang}, sujet ${r.topic})` : ''; };
 async function finish(st, status, message) {
   await jobUpdate(st, { status, found: st.totals.found, added: st.totals.added, message });
   if (st.winId != null) chrome.windows.remove(st.winId).catch(() => {});
@@ -74,7 +76,7 @@ async function handle(m, sender) {
     if (m.cancelled) { await finish(st, 'cancelled', 'Annulé'); return {}; }
     if (m.error) { await finish(st, 'error', m.error); return {}; }
     if (st.totals.kept >= st.payload.maxResults || st.idx >= st.payload.tags.length) {
-      await finish(st, 'done', `Terminé : ${st.totals.added} créateurs ajoutés.`);
+      await finish(st, 'done', `Terminé : ${st.totals.added} créateurs ajoutés.${rejTxt(st)}`);
       return {};
     }
     await setState(st); // d'abord l'état, ensuite la navigation : sinon la nouvelle page peut relire l'ancien hashtag
@@ -97,7 +99,7 @@ chrome.alarms.onAlarm.addListener(async a => {
   let st = await getState();
   if (!st || !st.beat || Date.now() - st.beat < 100000) return;
   st.idx += 1; st.beat = Date.now();
-  if (st.idx >= st.payload.tags.length || st.totals.kept >= st.payload.maxResults) { await finish(st, 'done', `Terminé : ${st.totals.added} créateurs ajoutés.`); return; }
+  if (st.idx >= st.payload.tags.length || st.totals.kept >= st.payload.maxResults) { await finish(st, 'done', `Terminé : ${st.totals.added} créateurs ajoutés.${rejTxt(st)}`); return; }
   jobUpdate(st, { status: 'running', message: 'Hashtag sans réponse, on passe au suivant…' });
   await setState(st);
   st = await openTag(st); await setState(st);

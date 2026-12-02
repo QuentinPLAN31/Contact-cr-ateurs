@@ -28,8 +28,8 @@
   window.postMessage({ cfReplay: 1 }, '*'); // récupère ce que TikTok a déjà chargé avant que ce script démarre
   // Filtre de sujet (strict). Une vidéo « correspond » si elle contient TOUS les mots obligatoires, au moins un mot « angle »
   // et aucun mot exclu. Un créateur est gardé seulement si son contenu est majoritairement sur le sujet :
-  //  - au moins 2 vidéos correspondantes ET au moins la moitié des vidéos vues, ou
-  //  - 1 vidéo correspondante ET sa bio/son nom parle du sujet.
+  //  - au moins la moitié des vidéos vues correspondent (une seule suffit si on en a vu 2 ou moins), ou
+  //  - 1 vidéo correspond ET sa bio/son nom parle du sujet.
   // Une bio ou un nom contenant un mot exclu écarte le créateur.
   const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const topicOn = t => !!((t.must || []).length || (t.any || []).length || (t.not || []).length);
@@ -48,7 +48,9 @@
     const s = topicStats(task, texts), pt = norm(profileText);
     if ((task.not || []).map(norm).some(w => pt.includes(w))) return false;
     const bioOn = (task.must || []).map(norm).every(w => pt.includes(w)) && (task.must || []).length > 0;
-    return (s.good >= 2 && s.good * 2 >= s.total && s.bad <= s.good) || (s.good >= 1 && bioOn && s.bad <= s.good);
+    // Sur une page de hashtag on ne voit souvent qu'une ou deux vidéos par créateur : on accepte donc une vidéo correspondante
+    // quand on en a vu peu, et on exige la majorité seulement quand on en a vu davantage.
+    return s.good >= 1 && s.bad <= s.good && (s.total <= 2 || s.good * 2 >= s.total || bioOn);
   };
   const caps = new Map(); // légendes des vidéos vues, par créateur (sert à détecter la langue)
   const videoHandles = () => {
@@ -88,9 +90,12 @@
 
   async function run(task) {
     const tot = { ...task.totals };
+    tot.rej = { ...(tot.rej || {}), scan: 0, fol: 0, lang: 0, topic: 0, ...(tot.rej || {}) };
+    const R = tot.rej;
     const seen = new Set(task.seen);
     const say = async (message, extra = {}) => { banner(message); const r = await send({ type: 'post', totals: tot, seen: [...seen], body: { list: [], job: { id: task.job.id, status: 'running', found: tot.found, added: tot.added, message, ...extra } } }); if (r && r.error) banner('⚠ envoi au dashboard impossible : ' + r.error); return r; };
-    const label = `#${task.tag} (${task.tagIndex + 1}/${task.tagCount})`;
+    const isQ = String(task.tag).startsWith('q:');
+    const label = `${isQ ? '🔎 ' + task.tag.slice(2) : '#' + task.tag} (${task.tagIndex + 1}/${task.tagCount})`;
     // Créateurs déjà enregistrés : on ne les ré-analyse pas et ils ne comptent pas dans le quota
     const kr = await send({ type: 'post', body: { known: true } });
     const known = new Set((kr && kr.known) || []);
@@ -131,18 +136,18 @@
     for (const h of handles) {
       if (tot.kept >= stopAt || Date.now() - t0 > 6 * 60 * 1000) break;
       if (!isNew(h)) continue;
-      seen.add(h);
+      seen.add(h); R.scan++;
       // Pré-tri avec les données de TikTok : abonnés et langue des vidéos, sans ouvrir le profil
       const mt = meta.get(h);
       let vlang = '';
       if (mt) {
-        if (mt.fol && (mt.fol < task.minF || (task.maxF && mt.fol > task.maxF))) continue;
+        if (mt.fol && (mt.fol < task.minF || (task.maxF && mt.fol > task.maxF))) { R.fol++; continue; }
         const top = Object.entries(mt.langs).filter(([k]) => k && k !== 'un').sort((a, b) => b[1] - a[1])[0];
         if (top) vlang = top[0].slice(0, 2);
-        if (task.langs.length && vlang && !task.langs.includes(vlang)) continue;
+        if (task.langs.length && vlang && !task.langs.includes(vlang)) { R.lang++; continue; }
       }
       const vtexts = mt && mt.vids.length ? mt.vids : [caps.get(h) || ''];
-      if (!topicPre(task, vtexts)) continue;
+      if (!topicPre(task, vtexts)) { R.topic++; continue; }
       let p;
       try { p = await profile(h); fails = 0; } catch (_) {
         fails++;
@@ -159,11 +164,12 @@
       const lang = vlang || await detectLang([p.nickname, p.bio, caps.get(h) || '', (mt && mt.desc) || ''].join(' '), p.lang);
       const okL = !task.langs.length || (lang && task.langs.includes(lang));
       const okT = topicFinal(task, vtexts, (p.nickname || '') + ' ' + (p.bio || ''));
+      if (!okF) R.fol++; else if (!okL) R.lang++; else if (!okT) R.topic++;
       if (okF && okL && okT) {
         tot.kept++;
         const email = (p.bio.match(/[\w.+-]+@[\w-]+\.[\w.-]+/) || [''])[0];
         known.add(h.toLowerCase());
-        const r = await send({ type: 'post', totals: tot, seen: [...seen], body: { list: [{ name: p.nickname, platform: 'tiktok', url: 'https://www.tiktok.com/@' + h, niche: task.tag, audience: p.followers, website: p.link, email, notes: ((lang ? '[' + lang + '] ' : '') + p.bio).slice(0, 300) }], job: { id: task.job.id, status: 'running', found: tot.found, added: tot.added, message: `${label} : ${tot.kept} retenus` } } });
+        const r = await send({ type: 'post', totals: tot, seen: [...seen], body: { list: [{ name: p.nickname, platform: 'tiktok', url: 'https://www.tiktok.com/@' + h, niche: String(task.tag).replace(/^q:/, ''), audience: p.followers, website: p.link, email, notes: ((lang ? '[' + lang + '] ' : '') + p.bio).slice(0, 300) }], job: { id: task.job.id, status: 'running', found: tot.found, added: tot.added, message: `${label} : ${tot.kept} retenus` } } });
         if (r && r.added) tot.added += r.added;
         if (r && r.cancelled) return send({ type: 'tagDone', totals: tot, seen: [...seen], cancelled: true });
         if (tot.kept >= stopAt) break;

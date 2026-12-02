@@ -49,8 +49,9 @@ export default function Collecte() {
       const topic = f.mode === 'topic';
       // En mode sujet, les hashtags sont déduits des mots saisis si tu n'en mets pas
       if (topic && !tags.length) {
-        const m = splitKw(f.must).map(w => w.replace(/\s+/g, '')), a = splitKw(f.any).map(w => w.replace(/\s+/g, ''));
-        tags = [...new Set([...m.flatMap(x => a.map(y => x + y)), ...m, ...a])].slice(0, 8);
+        // Recherche par mots-clés TikTok (ex. « tennis pronostic ») : renvoie directement des vidéos sur le sujet
+        const m = splitKw(f.must).join(' '), a = splitKw(f.any);
+        tags = (a.length ? a.map(y => 'q:' + (m + ' ' + y).trim()) : m ? ['q:' + m] : []).slice(0, 8);
         if (!tags.length) throw new Error('Remplis au moins le sujet obligatoire ou l’angle.');
       }
       if (!tags.length) throw new Error('Ajoute au moins un hashtag ou mot-clé.');
