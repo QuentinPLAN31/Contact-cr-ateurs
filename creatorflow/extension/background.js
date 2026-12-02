@@ -19,11 +19,12 @@ async function post(origin, token, body) {
 const jobUpdate = (st, patch) => post(st.payload.origin, st.payload.token, { list: [], job: { id: st.payload.job.id, ...patch } });
 
 async function openTag(st) {
+  st.beat = Date.now();
   const url = 'https://www.tiktok.com/tag/' + encodeURIComponent(st.payload.tags[st.idx]);
   if (st.tabId != null) {
     try { await chrome.tabs.update(st.tabId, { url }); return st; } catch (_) { /* fenêtre fermée */ }
   }
-  const w = await chrome.windows.create({ url, type: 'popup', width: 520, height: 780, focused: false });
+  const w = await chrome.windows.create({ url, type: 'normal', state: 'maximized', focused: true });
   st.winId = w.id; st.tabId = w.tabs[0].id;
   return st;
 }
@@ -65,7 +66,7 @@ async function handle(m, sender) {
     return { job: p.job, tag: p.tags[st.idx], minF: p.minF, maxF: p.maxF, langs: p.langs, must: p.must || [], any: p.any || [], not: p.not || [], remaining: Math.max(0, p.maxResults - st.totals.kept), maxAll: p.maxResults, totals: st.totals, seen: st.seen, origin: p.origin, token: p.token, tagIndex: st.idx, tagCount: p.tags.length };
   }
 
-  if (m.type === 'post') return post(st.payload.origin, st.payload.token, m.body);
+  if (m.type === 'post') { st.beat = Date.now(); if (m.totals) { st.totals = m.totals; st.seen = m.seen || st.seen; } await setState(st); return post(st.payload.origin, st.payload.token, m.body); }
 
   if (m.type === 'tagDone') {
     st.totals = m.totals; st.seen = m.seen;
@@ -87,6 +88,18 @@ async function ttLoggedIn() {
   const c = await chrome.cookies.get({ url: 'https://www.tiktok.com', name: 'sessionid' }).catch(() => null);
   return !!(c && c.value);
 }
+
+// Garde-fou : si un hashtag ne donne aucun signe de vie pendant 100 s (page figée, hashtag vide), on passe au suivant.
+chrome.alarms.create('cf-watchdog', { periodInMinutes: 0.5 });
+chrome.alarms.onAlarm.addListener(async a => {
+  if (a.name !== 'cf-watchdog') return;
+  let st = await getState();
+  if (!st || !st.beat || Date.now() - st.beat < 100000) return;
+  st.idx += 1; st.beat = Date.now();
+  if (st.idx >= st.payload.tags.length || st.totals.kept >= st.payload.maxResults) { await finish(st, 'done', `Terminé : ${st.totals.added} créateurs ajoutés.`); return; }
+  jobUpdate(st, { status: 'running', message: 'Hashtag sans réponse, on passe au suivant…' });
+  st = await openTag(st); await setState(st);
+});
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m && m.type === 'tt-status') { ttLoggedIn().then(v => reply({ loggedIn: v }), () => reply({ loggedIn: false })); return true; }

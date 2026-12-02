@@ -89,7 +89,7 @@
   async function run(task) {
     const tot = { ...task.totals };
     const seen = new Set(task.seen);
-    const say = async (message, extra = {}) => { banner(message); const r = await send({ type: 'post', body: { list: [], job: { id: task.job.id, status: 'running', found: tot.found, added: tot.added, message, ...extra } } }); if (r && r.error) banner('⚠ envoi au dashboard impossible : ' + r.error); return r; };
+    const say = async (message, extra = {}) => { banner(message); const r = await send({ type: 'post', totals: tot, seen: [...seen], body: { list: [], job: { id: task.job.id, status: 'running', found: tot.found, added: tot.added, message, ...extra } } }); if (r && r.error) banner('⚠ envoi au dashboard impossible : ' + r.error); return r; };
     const label = `#${task.tag} (${task.tagIndex + 1}/${task.tagCount})`;
     // Créateurs déjà enregistrés : on ne les ré-analyse pas et ils ne comptent pas dans le quota
     const kr = await send({ type: 'post', body: { known: true } });
@@ -163,7 +163,7 @@
         tot.kept++;
         const email = (p.bio.match(/[\w.+-]+@[\w-]+\.[\w.-]+/) || [''])[0];
         known.add(h.toLowerCase());
-        const r = await send({ type: 'post', body: { list: [{ name: p.nickname, platform: 'tiktok', url: 'https://www.tiktok.com/@' + h, niche: task.tag, audience: p.followers, website: p.link, email, notes: ((lang ? '[' + lang + '] ' : '') + p.bio).slice(0, 300) }], job: { id: task.job.id, status: 'running', found: tot.found, added: tot.added, message: `${label} : ${tot.kept} retenus` } } });
+        const r = await send({ type: 'post', totals: tot, seen: [...seen], body: { list: [{ name: p.nickname, platform: 'tiktok', url: 'https://www.tiktok.com/@' + h, niche: task.tag, audience: p.followers, website: p.link, email, notes: ((lang ? '[' + lang + '] ' : '') + p.bio).slice(0, 300) }], job: { id: task.job.id, status: 'running', found: tot.found, added: tot.added, message: `${label} : ${tot.kept} retenus` } } });
         if (r && r.added) tot.added += r.added;
         if (r && r.cancelled) return send({ type: 'tagDone', totals: tot, seen: [...seen], cancelled: true });
         if (tot.kept >= stopAt) break;

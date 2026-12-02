@@ -6,7 +6,8 @@
   "permissions": [
     "storage",
     "tabs",
-    "cookies"
+    "cookies",
+    "alarms"
   ],
   "host_permissions": [
     "https://www.tiktok.com/*"

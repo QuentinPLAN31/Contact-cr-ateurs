@@ -142,7 +142,7 @@ export default function Collecte() {
             })}
           </div>
         </div>
-        <p className="muted" style={{ marginBottom: 0, marginTop: 12 }}>Une petite fenêtre TikTok s’ouvre et se ferme toute seule à la fin. Reste connecté à TikTok dans Chrome. Tu peux fermer cette page, la collecte continue.</p>
+        <p className="muted" style={{ marginBottom: 0, marginTop: 12 }}>Une fenêtre TikTok s’ouvre en grand et se ferme toute seule à la fin. Laisse-la au premier plan pendant la collecte (cachée, Chrome la ralentit), puis reviens ici.</p>
       </form>
 
       <div className="card">
