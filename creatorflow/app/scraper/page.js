@@ -97,7 +97,7 @@ export default function Collecte() {
       {ext && (tt !== true ? (
         <div className="card" style={{ borderColor: 'var(--accent, #ff6b5b)' }}>
           <h2>Connexion à TikTok</h2>
-          <p className="muted" style={{ marginTop: 0 }}>TikTok n’affiche les hashtags qu’aux comptes connectés. Clique ci-dessous, connecte-toi (un compte quelconque suffit) puis ferme la fenêtre : cette page détecte la connexion toute seule.{tt === null && ' Statut inconnu : recharge l’extension (⟳ dans chrome://extensions) pour activer la détection.'}</p>
+          <p className="muted" style={{ marginTop: 0 }}>TikTok n’affiche les hashtags qu’aux comptes connectés. Clique ci-dessous et connecte-toi (un compte quelconque suffit). Le plus fiable : « Utiliser un code QR » (à scanner avec l’appli TikTok) ou « Téléphone / e-mail », plutôt que Google. Cette page détecte la connexion toute seule.{tt === null && ' Statut inconnu : recharge l’extension (⟳ dans chrome://extensions) pour activer la détection.'}</p>
           {tt === null
             ? <a className="btn" href="https://www.tiktok.com/login" target="_blank" rel="noreferrer">Me connecter à TikTok</a>
             : <button type="button" className="btn" onClick={() => window.postMessage({ cf: 'tt-login' }, '*')}>Me connecter à TikTok</button>}

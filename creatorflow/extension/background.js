@@ -91,7 +91,7 @@ async function ttLoggedIn() {
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m && m.type === 'tt-status') { ttLoggedIn().then(v => reply({ loggedIn: v }), () => reply({ loggedIn: false })); return true; }
   if (m && m.type === 'tt-login') {
-    chrome.windows.create({ url: 'https://www.tiktok.com/login', type: 'popup', width: 520, height: 760, focused: true }).then(() => reply({ ok: true }), () => chrome.tabs.create({ url: 'https://www.tiktok.com/login' }).then(() => reply({ ok: true })));
+    chrome.tabs.create({ url: 'https://www.tiktok.com/login' }).then(() => reply({ ok: true }), () => reply({ ok: false }));
     return true;
   }
   handle(m, sender).then(reply, e => reply({ error: String(e.message || e) }));
