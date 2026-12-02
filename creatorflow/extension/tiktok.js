@@ -178,6 +178,9 @@
     let task = null;
     for (let i = 0; i < 25 && !(task && task.job); i++) {
       task = await send({ type: 'hello' });
+      // La page affichée doit correspondre au hashtag demandé ; sinon l'état n'est pas encore à jour, on redemande
+      const cur = decodeURIComponent((location.pathname.match(/\/tag\/([^/]+)/) || [])[1] || '').toLowerCase();
+      if (task && task.job && cur && task.tag && cur !== String(task.tag).toLowerCase() && i < 10) { task = null; await sleep(600); continue; }
       if (task && task.job) break;
       if (i === 0) await sleep(800); else await sleep(1500);
     }

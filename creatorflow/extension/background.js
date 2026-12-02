@@ -77,6 +77,7 @@ async function handle(m, sender) {
       await finish(st, 'done', `Terminé : ${st.totals.added} créateurs ajoutés.`);
       return {};
     }
+    await setState(st); // d'abord l'état, ensuite la navigation : sinon la nouvelle page peut relire l'ancien hashtag
     st = await openTag(st); await setState(st);
     return {};
   }
@@ -98,6 +99,7 @@ chrome.alarms.onAlarm.addListener(async a => {
   st.idx += 1; st.beat = Date.now();
   if (st.idx >= st.payload.tags.length || st.totals.kept >= st.payload.maxResults) { await finish(st, 'done', `Terminé : ${st.totals.added} créateurs ajoutés.`); return; }
   jobUpdate(st, { status: 'running', message: 'Hashtag sans réponse, on passe au suivant…' });
+  await setState(st);
   st = await openTag(st); await setState(st);
 });
 
