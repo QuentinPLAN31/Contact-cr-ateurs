@@ -14,7 +14,7 @@ async function _POST(req) {
   if (!['tiktok', 'instagram'].includes(b.platform)) return Response.json({ error: 'Plateforme non supportée' }, { status: 400 });
   if (!String(b.query || '').trim()) return Response.json({ error: 'Ajoute au moins un mot-clé ou hashtag' }, { status: 400 });
   const rows = await must(sb().from('scrape_jobs').insert({
-    user_id: uid, platform: b.platform, query: String(b.query).trim(),
+    user_id: uid, platform: b.platform, query: String(b.query).trim(), label: String(b.label || '').trim().slice(0, 80) || null,
     min_followers: parseInt(b.min_followers, 10) || 0, max_followers: parseInt(b.max_followers, 10) || 0,
     max_results: Math.min(parseInt(b.max_results, 10) || 50, 300), status: 'pending', message: 'En attente de l’extension…',
   }).select());

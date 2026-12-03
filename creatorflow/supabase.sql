@@ -16,6 +16,8 @@ create table creators (
   notes text,
   step int default 0,
   last_sent_at timestamptz,
+  job_id bigint,
+  theme text,
   created_at timestamptz default now()
 );
 create index creators_user_idx on creators (user_id, id desc);
@@ -62,6 +64,7 @@ create table scrape_jobs (
   found int default 0,
   added int default 0,
   message text,
+  label text,
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );

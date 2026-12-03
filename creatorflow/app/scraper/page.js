@@ -12,7 +12,7 @@ export default function Collecte() {
   const [busy, setBusy] = useState(false);
   const [tt, setTt] = useState(null); // null = inconnu, true/false = connecté à TikTok
   const lastJob = useRef(null);
-  const [f, setF] = useState({ platform: 'tiktok', query: '', min_followers: 5000, max_followers: 200000, langs: ['fr', 'en'], max_results: 30, mode: 'hashtags', must: '', any: '', not: '' });
+  const [f, setF] = useState({ platform: 'tiktok', query: '', min_followers: 5000, max_followers: 200000, langs: ['fr', 'en'], max_results: 30, mode: 'hashtags', desc: '', theme: '', not: '' });
 
   const load = useCallback(async () => {
     const r = await (await fetch('/api/jobs')).json();
@@ -45,30 +45,33 @@ export default function Collecte() {
     e.preventDefault(); setErr(''); setBusy(true);
     try {
       if (tt === false) throw new Error('Connecte-toi d’abord à TikTok (bouton ci-dessus).');
-      let tags = splitKw(f.query);
-      const topic = f.mode === 'topic';
-      // En mode sujet, les hashtags sont déduits des mots saisis si tu n'en mets pas
-      if (topic && !tags.length) {
-        // Recherche par mots-clés TikTok (ex. « tennis pronostic ») : renvoie directement des vidéos sur le sujet
-        const m = splitKw(f.must).join(' '), a = splitKw(f.any);
-        tags = (a.length ? a.map(y => 'q:' + (m + ' ' + y).trim()) : m ? ['q:' + m] : []).slice(0, 8);
-        if (!tags.length) throw new Error('Remplis au moins le sujet obligatoire ou l’angle.');
-      }
-      if (!tags.length) throw new Error('Ajoute au moins un hashtag ou mot-clé.');
+      const tags = splitKw(f.query);
+      if (!tags.length) throw new Error(f.mode === 'profile' ? 'Décris le profil puis clique sur « Générer les hashtags ».' : 'Ajoute au moins un hashtag.');
+      const theme = (f.theme || '').trim() || (f.mode === 'profile' ? f.desc.trim().slice(0, 60) : tags.slice(0, 3).map(t => '#' + t).join(' '));
       const info = await (await fetch('/api/collect-info')).json();
       if (!info.token) throw new Error(info.error || 'Jeton indisponible');
-      const r = await (await fetch('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, query: tags.join('\n') }) })).json();
+      const r = await (await fetch('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, label: theme, query: tags.join('\n') }) })).json();
       if (r.error) throw new Error(r.error);
       lastJob.current = r.id;
       window.postMessage({ cf: 'run', payload: {
         job: { id: r.id }, tags, minF: parseInt(f.min_followers, 10) || 0, maxF: parseInt(f.max_followers, 10) || 0,
-        must: f.mode === 'topic' ? splitKw(f.must) : [], any: f.mode === 'topic' ? splitKw(f.any) : [], not: f.mode === 'topic' ? splitKw(f.not) : [],
+        must: [], any: [], not: f.mode === 'profile' ? splitKw(f.not) : [],
         langs: f.langs, maxResults: Math.min(parseInt(f.max_results, 10) || 30, 300),
         origin: location.origin, token: info.token,
       } }, '*');
-      setF({ ...f, query: '' }); load();
+      setF({ ...f, query: '', desc: '', theme: '', not: '' }); load();
     } catch (x) { setErr(x.message); }
     setBusy(false);
+  };
+  const [gen, setGen] = useState(false);
+  const generate = async () => {
+    setErr(''); setGen(true);
+    try {
+      const r = await (await fetch('/api/ai-tags', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description: f.desc }) })).json();
+      if (r.error) throw new Error(r.error);
+      setF(x => ({ ...x, query: r.hashtags.join('\n'), theme: r.theme || x.theme, not: (r.exclude || []).join(', ') }));
+    } catch (x) { setErr(x.message); }
+    setGen(false);
   };
   const cancel = async id => {
     await fetch('/api/jobs', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status: 'cancelled' }) });
@@ -109,23 +112,27 @@ export default function Collecte() {
 
       <form className="card" onSubmit={launch}>
         <h2>{ext ? 'Nouvelle collecte' : '2. Nouvelle collecte'}</h2>
-        <div className="row">
-          <div style={{ flex: '0 0 190px' }}><label>Réseau</label>
-            <select value={f.platform} onChange={e => setF({ ...f, platform: e.target.value })}><option value="tiktok">TikTok</option><option value="instagram" disabled>Instagram (bientôt)</option></select></div>
-          <div><label>Hashtags (un par ligne ou séparés par des virgules){f.mode === 'topic' && <span className="muted"> — facultatif en mode sujet</span>}</label><textarea style={{ minHeight: 70 }} placeholder={'notion\nproductivité\nia outils'} value={f.query} onChange={e => setF({ ...f, query: e.target.value })} /></div>
-        </div>
-        <div style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {[['hashtags', 'Par hashtags (simple)'], ['topic', 'Par sujet (filtré)']].map(([k, l]) => (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+          {[['profile', 'Par profil (IA)'], ['hashtags', 'Par hashtags']].map(([k, l]) => (
             <button type="button" key={k} className="btn sm" style={{ opacity: f.mode === k ? 1 : 0.45 }} onClick={() => setF({ ...f, mode: k })}>{l}</button>
           ))}
         </div>
-        {f.mode === 'hashtags' && <p className="muted" style={{ margin: '6px 0 0' }}>On garde les créateurs des vidéos trouvées sous ces hashtags, sans vérifier le sujet.</p>}
-        {f.mode === 'topic' && <><div className="row" style={{ marginTop: 10 }}>
-          <div><label>Sujet obligatoire <span className="muted">(tous ces mots dans la vidéo)</span></label><input placeholder="tennis" value={f.must} onChange={e => setF({ ...f, must: e.target.value })} /></div>
-          <div><label>Angle <span className="muted">(au moins un)</span></label><input placeholder="pronostic, prédiction, paris" value={f.any} onChange={e => setF({ ...f, any: e.target.value })} /></div>
-          <div><label>Exclure</label><input placeholder="foot, astrologie, voyance" value={f.not} onChange={e => setF({ ...f, not: e.target.value })} /></div>
+        {f.mode === 'profile' && (
+          <div style={{ marginBottom: 12 }}>
+            <label>Décris le créateur que tu cherches</label>
+            <textarea style={{ minHeight: 80 }} placeholder={'Ex : des créateurs français qui donnent des pronostics de tennis (ATP, Roland-Garros) et parlent de paris sportifs, pas de foot ni d’astrologie'} value={f.desc} onChange={e => setF({ ...f, desc: e.target.value })} />
+            <div style={{ marginTop: 8 }}><button type="button" className="btn" disabled={gen || f.desc.trim().length < 8} onClick={generate}>{gen ? 'L’IA réfléchit…' : f.query ? 'Régénérer les hashtags' : 'Générer les hashtags'}</button></div>
+          </div>
+        )}
+        <div className="row">
+          <div style={{ flex: '0 0 190px' }}><label>Réseau</label>
+            <select value={f.platform} onChange={e => setF({ ...f, platform: e.target.value })}><option value="tiktok">TikTok</option><option value="instagram" disabled>Instagram (bientôt)</option></select></div>
+          <div><label>Hashtags {f.mode === 'profile' ? <span className="muted">(proposés par l’IA, tu peux les modifier)</span> : <span className="muted">(un par ligne ou séparés par des virgules)</span>}</label><textarea style={{ minHeight: 90 }} placeholder={'notion\nproductivité\nia outils'} value={f.query} onChange={e => setF({ ...f, query: e.target.value })} /></div>
         </div>
-        <p className="muted" style={{ margin: '4px 0 0' }}>Les hashtags servent à trouver des vidéos ; ces trois champs gardent seulement les créateurs dont les vidéos parlent vraiment du sujet (légende et hashtags).</p></>}
+        <div className="row" style={{ marginTop: 10 }}>
+          <div><label>Nom du thème <span className="muted">(pour classer tes créateurs)</span></label><input placeholder="ex : Pronostics tennis" value={f.theme} onChange={e => setF({ ...f, theme: e.target.value })} /></div>
+          {f.mode === 'profile' && <div><label>Mots à exclure <span className="muted">(vidéos et bios écartées)</span></label><input placeholder="foot, astrologie, voyance" value={f.not} onChange={e => setF({ ...f, not: e.target.value })} /></div>}
+        </div>
         <div className="row" style={{ marginTop: 10 }}>
           <div><label>Abonnés min</label><input type="number" value={f.min_followers} onChange={e => setF({ ...f, min_followers: e.target.value })} /></div>
           <div><label>Abonnés max (0 = sans limite)</label><input type="number" value={f.max_followers} onChange={e => setF({ ...f, max_followers: e.target.value })} /></div>

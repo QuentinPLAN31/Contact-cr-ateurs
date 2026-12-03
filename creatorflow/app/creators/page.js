@@ -18,6 +18,8 @@ export default function Creators() {
   const [pf, setPf] = useState('all');
   const [dm, setDm] = useState(null);
   const [csv, setCsv] = useState('');
+  const [view, setView] = useState('all'); // all | theme | date | job
+  const [closed, setClosed] = useState(new Set());
 
   const load = useCallback(async () => { const a = await (await fetch('/api/creators')).json(); if (Array.isArray(a)) setList(a); else setMsg(a.error || 'Erreur'); }, []);
   useEffect(() => { load(); }, [load]);
@@ -65,6 +67,38 @@ export default function Creators() {
     setMsg(`${r.sent} envoyés, ${r.failed} échecs${r.blocked ? ', plafond quotidien atteint (le reste est reporté)' : ''}.${r.errors[0] ? ' ' + r.errors[0] : ''}`);
     setSel(new Set()); setBusy(false); load();
   };
+
+  const shown = list.filter(c => pf === 'all' || c.platform === pf);
+  const fmtDay = d => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const groups = (() => {
+    const m = new Map();
+    for (const c of shown) {
+      let key, title, order;
+      if (view === 'theme') { key = (c.theme || '').trim() || '—'; title = key === '—' ? 'Sans thème' : key; order = key === '—' ? -1 : 0; }
+      else if (view === 'date') { const day = (c.created_at || '').slice(0, 10); key = day; title = day ? fmtDay(day) : 'Date inconnue'; order = 0; }
+      else { key = c.job_id ? 'j' + c.job_id : '—'; title = c.job_id ? `Collecte n°${c.job_id}${c.theme ? ' · ' + c.theme : ''} · ${fmtDay(c.created_at)}` : 'Ajouts manuels et imports'; order = c.job_id ? 0 : -1; }
+      if (!m.has(key)) m.set(key, { key, title, order, items: [], last: 0 });
+      const g = m.get(key); g.items.push(c); g.last = Math.max(g.last, c.id);
+    }
+    return [...m.values()].sort((a, b) => (b.order - a.order) || (b.last - a.last));
+  })();
+  const table = rows => (
+    <div className="scroll"><table>
+      <thead><tr><th></th><th>Nom</th><th>Réseau</th><th>Email</th><th>Site / lien de bio</th><th>Niche</th><th>Abonnés</th><th>Statut</th><th></th></tr></thead>
+      <tbody>{rows.map(c => (
+            <tr key={c.id}>
+              <td><input type="checkbox" style={{ width: 'auto' }} disabled={!c.email || c.step > 0} checked={sel.has(c.id)} onChange={() => toggle(c.id)} /></td>
+              <td>{c.url ? <a href={c.url} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>{c.name}</a> : c.name}</td>
+              <td>{LABELS[c.platform] || c.platform}</td>
+              <td style={{ minWidth: 200 }}><input defaultValue={c.email || ''} placeholder="ajouter l’email" onBlur={e => e.target.value !== (c.email || '') && patch(c.id, { email: e.target.value })} /></td>
+              <td style={{ minWidth: 170 }}><input defaultValue={c.website || ''} placeholder="lien de bio" onBlur={e => e.target.value !== (c.website || '') && patch(c.id, { website: e.target.value })} /></td>
+              <td>{c.niche || '—'}</td>
+              <td>{c.audience ? c.audience.toLocaleString('fr-FR') : '—'}</td>
+              <td><span className="tag">{c.status}{c.step ? ` · ${c.step}` : ''}</span></td>
+              <td style={{ whiteSpace: 'nowrap' }}>{c.website && !c.email && <button className="btn ghost sm" disabled={busy} onClick={() => findOne(c)}>Email</button>} {c.step < 3 && <button className="btn ghost sm" onClick={() => setDm({ id: c.id, name: c.name, step: c.step + 1 })}>DM</button>} <button className="btn danger sm" onClick={() => del(c.id)}>Suppr.</button></td>
+            </tr>))}</tbody>
+    </table></div>
+  );
 
   return (
     <>
@@ -119,21 +153,29 @@ export default function Creators() {
           {list.some(c => c.website && !c.email) && <div className="fit"><button className="btn ghost" disabled={busy} onClick={findAll}>Trouver les emails manquants ({list.filter(c => c.website && !c.email).length})</button></div>}
           <div className="fit"><button className="btn" disabled={busy || !sel.size} onClick={sendSelected}>Envoyer l’étape 1 ({sel.size})</button></div>
         </div>
-        <div className="scroll"><table>
-          <thead><tr><th></th><th>Nom</th><th>Réseau</th><th>Email</th><th>Site / lien de bio</th><th>Niche</th><th>Abonnés</th><th>Statut</th><th></th></tr></thead>
-          <tbody>{list.filter(c => pf === 'all' || c.platform === pf).map(c => (
-            <tr key={c.id}>
-              <td><input type="checkbox" style={{ width: 'auto' }} disabled={!c.email || c.step > 0} checked={sel.has(c.id)} onChange={() => toggle(c.id)} /></td>
-              <td>{c.url ? <a href={c.url} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>{c.name}</a> : c.name}</td>
-              <td>{LABELS[c.platform] || c.platform}</td>
-              <td style={{ minWidth: 200 }}><input defaultValue={c.email || ''} placeholder="ajouter l’email" onBlur={e => e.target.value !== (c.email || '') && patch(c.id, { email: e.target.value })} /></td>
-              <td style={{ minWidth: 170 }}><input defaultValue={c.website || ''} placeholder="lien de bio" onBlur={e => e.target.value !== (c.website || '') && patch(c.id, { website: e.target.value })} /></td>
-              <td>{c.niche || '—'}</td>
-              <td>{c.audience ? c.audience.toLocaleString('fr-FR') : '—'}</td>
-              <td><span className="tag">{c.status}{c.step ? ` · ${c.step}` : ''}</span></td>
-              <td style={{ whiteSpace: 'nowrap' }}>{c.website && !c.email && <button className="btn ghost sm" disabled={busy} onClick={() => findOne(c)}>Email</button>} {c.step < 3 && <button className="btn ghost sm" onClick={() => setDm({ id: c.id, name: c.name, step: c.step + 1 })}>DM</button>} <button className="btn danger sm" onClick={() => del(c.id)}>Suppr.</button></td>
-            </tr>))}</tbody>
-        </table></div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
+          {[['all', 'Tous'], ['theme', 'Par thème'], ['date', 'Par date'], ['job', 'Par collecte']].map(([k, l]) => (
+            <button key={k} className="btn sm" style={{ opacity: view === k ? 1 : 0.45 }} onClick={() => { setView(k); setClosed(new Set()); }}>{l}</button>
+          ))}
+          {view !== 'all' && <>
+            <button className="btn ghost sm" onClick={() => setClosed(new Set(groups.map(g => g.key)))}>Tout réduire</button>
+            <button className="btn ghost sm" onClick={() => setClosed(new Set())}>Tout déplier</button>
+          </>}
+        </div>
+        {view === 'all' ? table(shown) : groups.map(g => {
+          const open = !closed.has(g.key), ids = g.items.filter(c => c.email && !c.step).map(c => c.id), all = ids.length > 0 && ids.every(i => sel.has(i));
+          return (
+            <div key={g.key} style={{ marginBottom: 10, border: '1px solid var(--line, #e6e1d8)', borderRadius: 12, overflow: 'hidden' }}>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 14px', cursor: 'pointer', background: 'rgba(0,0,0,0.03)' }} onClick={() => { const n = new Set(closed); n.has(g.key) ? n.delete(g.key) : n.add(g.key); setClosed(n); }}>
+                <span style={{ width: 14 }}>{open ? '▾' : '▸'}</span>
+                <b style={{ flex: '1 1 auto' }}>{g.title}</b>
+                <span className="muted">{g.items.length} créateur{g.items.length > 1 ? 's' : ''}</span>
+                {ids.length > 0 && <button className="btn ghost sm" onClick={e => { e.stopPropagation(); const n = new Set(sel); ids.forEach(i => all ? n.delete(i) : n.add(i)); setSel(n); }}>{all ? 'Désélectionner' : 'Sélectionner'}</button>}
+              </div>
+              {open && <div style={{ padding: '0 8px 8px' }}>{table(g.items)}</div>}
+            </div>
+          );
+        })}
       </div>
       {dm && <DmModal creator={dm} step={dm.step} onClose={() => setDm(null)} onDone={load} />}
     </>

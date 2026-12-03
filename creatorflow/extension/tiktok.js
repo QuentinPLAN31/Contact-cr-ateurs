@@ -34,23 +34,39 @@
   const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const topicOn = t => !!((t.must || []).length || (t.any || []).length || (t.not || []).length);
   const topicStats = (task, texts) => {
-    const must = (task.must || []).map(norm), any = (task.any || []).map(norm), not = (task.not || []).map(norm);
+    // En recherche par mots-clés (🔎), TikTok a déjà trié par pertinence (y compris sur le son et le texte à l'écran) :
+    // on ne revérifie pas les mots dans la légende, on applique seulement les mots exclus.
+    const q = String(task.tag || '').startsWith('q:');
+    const must = q ? [] : (task.must || []).map(norm), any = q ? [] : (task.any || []).map(norm), not = (task.not || []).map(norm);
     let good = 0, bad = 0;
+    const tagCount = {};
     for (const t of texts.map(norm)) {
+      for (const h of new Set((t.match(/#[a-z0-9_]+/g) || []))) tagCount[h.slice(1)] = (tagCount[h.slice(1)] || 0) + 1;
       if (not.some(w => t.includes(w))) { bad++; continue; }
       if (must.every(w => t.includes(w)) && (!any.length || any.some(w => t.includes(w)))) good++;
     }
-    return { good, bad, total: texts.length };
+    // Même hashtag lié au sujet dans au moins 2 vidéos du compte : signe fort que le compte traite le sujet
+    const words = [...(task.must || []), ...(task.any || [])].map(norm);
+    const tag2 = !q && Object.entries(tagCount).some(([h, c]) => c >= 2 && words.some(w => w.length >= 3 && h.includes(w)));
+    return { good, bad, total: texts.length, tag2 };
   };
-  const topicPre = (task, texts) => !topicOn(task) || (s => s.good >= 1 && s.bad <= s.good)(topicStats(task, texts));
+  const topicPre = (task, texts) => !topicOn(task) || (s => (s.good >= 1 && s.bad <= s.good) || (s.tag2 && s.bad < 2))(topicStats(task, texts));
   const topicFinal = (task, texts, profileText) => {
     if (!topicOn(task)) return true;
     const s = topicStats(task, texts), pt = norm(profileText);
+    if (String(task.tag || '').startsWith('q:')) {
+      // Recherche par mots-clés : TikTok peut mélanger des vidéos sans rapport. On exige qu'au moins un mot du sujet
+      // (ou sa racine : « prono » pour pronostic/pronos) apparaisse dans une légende/hashtag ou dans la bio.
+      const stems = [...(task.must || []), ...(task.any || [])].map(norm).filter(w => w.length >= 3).map(w => w.slice(0, Math.max(4, w.length - 3)));
+      const hit = !stems.length || [...texts.map(norm), pt].some(t => stems.some(w => t.includes(w)));
+      if ((task.not || []).map(norm).some(w => pt.includes(w))) return false;
+      return hit && s.bad <= s.good;
+    }
     if ((task.not || []).map(norm).some(w => pt.includes(w))) return false;
     const bioOn = (task.must || []).map(norm).every(w => pt.includes(w)) && (task.must || []).length > 0;
     // Sur une page de hashtag on ne voit souvent qu'une ou deux vidéos par créateur : on accepte donc une vidéo correspondante
     // quand on en a vu peu, et on exige la majorité seulement quand on en a vu davantage.
-    return s.good >= 1 && s.bad <= s.good && (s.total <= 2 || s.good * 2 >= s.total || bioOn);
+    return (s.good >= 1 && s.bad <= s.good && (s.total <= 2 || s.good * 2 >= s.total || bioOn)) || (s.tag2 && s.bad < 2);
   };
   const caps = new Map(); // légendes des vidéos vues, par créateur (sert à détecter la langue)
   const videoHandles = () => {

@@ -46,7 +46,7 @@ export async function getSequence(uid) {
   return rows;
 }
 
-export async function addCreators(uid, list) {
+export async function addCreators(uid, list, meta = {}) {
   const existing = await must(sb().from('creators').select('email,url').eq('user_id', uid).limit(50000));
   const emails = new Set(existing.map(e => (e.email || '').toLowerCase()).filter(Boolean));
   const urls = new Set(existing.map(e => e.url).filter(Boolean));
@@ -58,7 +58,7 @@ export async function addCreators(uid, list) {
     if (!name || (email && emails.has(email.toLowerCase())) || (url && urls.has(url))) { skipped++; continue; }
     if (email) emails.add(email.toLowerCase());
     if (url) urls.add(url);
-    rows.push({ user_id: uid, website: (c.website || '').trim() || null, name, platform: (c.platform || 'youtube').toLowerCase(), url, email, niche: (c.niche || '').trim() || null, audience: parseInt(c.audience, 10) || 0, notes: (c.notes || '').trim() || null });
+    rows.push({ user_id: uid, ...(meta.job_id ? { job_id: meta.job_id } : {}), ...(meta.theme ? { theme: meta.theme } : {}), website: (c.website || '').trim() || null, name, platform: (c.platform || 'youtube').toLowerCase(), url, email, niche: (c.niche || '').trim() || null, audience: parseInt(c.audience, 10) || 0, notes: (c.notes || '').trim() || null });
   }
   if (rows.length) await must(sb().from('creators').insert(rows));
   return { added: rows.length, skipped };

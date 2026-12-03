@@ -26,7 +26,12 @@ export async function POST(req) {
       email: String(c.email || '').slice(0, 200), website: String(c.website || '').slice(0, 300), niche: String(c.niche || '').slice(0, 100),
       audience: c.audience, notes: String(c.notes || '').slice(0, 300),
     }));
-    const res = list.length ? await addCreators(uid, list) : { added: 0, skipped: 0 };
+    let meta = {};
+    if (body.job && Number.isInteger(body.job.id)) {
+      const jr = await sb().from('scrape_jobs').select('label').eq('user_id', uid).eq('id', body.job.id).single();
+      meta = { job_id: body.job.id, theme: jr.data?.label || null };
+    }
+    const res = list.length ? await addCreators(uid, list, meta) : { added: 0, skipped: 0 };
 
     let cancelled = false;
     const j = body.job;
